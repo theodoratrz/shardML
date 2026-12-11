@@ -646,3 +646,25 @@ codespace (native x86, kernel 6.8 on Azure), which measured the network and noth
    delays from 0 to 250 us) and keeps its record. The levels stay native, 0.5 and 2 ms whatever it shows; it
    only confirms that 0.5 ms is above the VM's floor. If it is not, a further amendment, written before any
    calibration run, sets the middle level.
+
+### Amendment 8 (2026-12-11): the RTT levels are 0.1, 0.5 and 2 ms again
+
+**Timing.** Before any calibration or validation run. It rests on the VM's first session (amendment 7, point 3)
+and a check of 0.1 ms that followed; both measured the network and nothing of the model. Amendment 7, point 3,
+said the probe would not move the levels; this amendment moves them anyway, for the reason in point 1, and
+states it here rather than leave the change implicit.
+
+1. **The floor was the codespace's, not netem's.** On the VM (t2d-standard-8, AMD EPYC 7B13, kernel
+   7.0.0-1021-gcp) `cluster.py probe` found no floor: the median ping was 0.031 ms with netem off and rose
+   smoothly with the delay (1 us: 0.044 ms, 10 us: 0.083, 30 us: 0.110, 50 us: 0.161, 100 us: 0.290,
+   250 us: 0.596). Amendment 7 replaced 0.1 ms for a limit of a machine that is not the one the plan measures
+   on (amendment 6).
+2. **0.1 ms holds on the VM.** `cluster.py up --rtt 0.1` tuned to 26 us each way (0.1015 ms), and three
+   verifications in a row passed, every pair's median between 0.0985 and 0.105 ms, within 5%, well inside
+   section 5.2's 10%. At 0.5 ms (224 us each way) two verifications gave 0.498 to 0.507 ms.
+3. **The RTT levels are 0.1, 0.5 and 2 ms** (sections 1.1, 1a and 5.2 as first written): every level is set
+   by netem and checked to 10%. Amendment 7, point 2, is withdrawn. The native round trip (netem off) is still
+   measured and recorded, by `cluster.py probe`, as a description of the machine, not as a level. The minimum
+   subset (section 6) is at 0.5 ms and is unchanged.
+4. **The records** are the probe (`20261211T225057Z-probe.json`) and the environment records of the 0.5 and
+   0.1 ms checks (`20261211T2248*`, `20261211T2321*`), kept with the calibration's results.
