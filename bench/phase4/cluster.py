@@ -558,7 +558,10 @@ def main():
             s = plan(args)
             STATE_DIR.mkdir(parents=True, exist_ok=True)
             OVERRIDE.write_text(override_yaml(s["alloc"], s["memGb"]))
-            subprocess.run(["docker", "pull", "-q", "--platform", "linux/amd64", CITUS_IMAGE], check=True)
+            if subprocess.run(["docker", "image", "inspect", CITUS_IMAGE], capture_output=True).returncode != 0:
+                pull = subprocess.run(["docker", "pull", "-q", "--platform", "linux/amd64", CITUS_IMAGE])
+                if pull.returncode != 0:
+                    raise Failure("cannot pull the Citus image (Docker Hub unreachable?); try again")
             if subprocess.run([str(BENCH / "up.sh")], env=compose_env(s["sharedBuffers"])).returncode != 0:
                 raise Failure("bench/up.sh failed")
             STATE.write_text(json.dumps(s, indent=2) + "\n")
