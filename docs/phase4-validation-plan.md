@@ -594,3 +594,34 @@ only on trying the cluster script on the local emulated cluster.
    Memory per node is (RAM - 16 GB) / 4, at most 24 GB, with no swap; `shared_buffers` is a quarter of it
    (6 GB on a D32s_v5), above the 1.2 GB working set of section 1.4. The VM runs no apt timers or unattended
    upgrades.
+
+### Amendment 6 (2026-12-11): the environment is a free 8-core VM
+
+**Timing.** Made before any calibration or validation run, for cost alone: no measurement informs it. It
+replaces section 5.1's two candidate sizes, section 5.3's provider, and amendment 5's point 3 (sizes).
+
+1. **The VM**: one Google Cloud `t2d-standard-8` (Tau T2D, 3rd-generation AMD EPYC Milan; **8 vCPUs that are 8
+   physical cores**, since SMT is always off on T2D; 32 GB), Ubuntu 24.04, in `us-central1`, under the free trial.
+   The trial's billing account is never charged unless a full account is activated, and it caps concurrent use
+   at 8 vCPUs, which this one VM fills. Azure was set aside because the subscription available (Azure for
+   Students) allows 6 vCPUs per region and no quota increases. A 16-vCPU (8-core) GitHub codespace serves only for a dry run of the
+   cluster script (P4.5); nothing measured there is a result.
+2. **Sizes**: the host keeps 1 core, **each Citus node (coordinator and 3 workers) gets 1 physical core**, and the
+   driver gets the remaining 3. Memory per node is 5 GB with no swap, `shared_buffers` a quarter of it (1.25 GB),
+   above each worker's share of the largest working set (TPC-C, about 1.2 GB over 3 workers, section 1.4).
+3. **What changes for the claims**: nothing in the hypotheses, predictors or thresholds (section 4). Both
+   predictors rank layouts by relative load on the nodes, P1 in calibrated CPU-seconds, which do not depend on
+   how many cores a node has; absolute throughput was never a claim. The report states that the nodes had one
+   core each. A single-core node runs PostgreSQL's background work (checkpointer, autovacuum, Citus maintenance)
+   on the same core as the queries; this is the same for every layout, and the per-node CPU check (2.6) records it.
+4. **The driver's CPU limit** (2.6: a run where the driver uses more than 50% of its cores at saturation is
+   rejected and repeated with more driver cores) cannot add cores here. The driver has 3 cores against 3 worker
+   cores at saturation. If calibration shows the driver above the limit, the response is a further amendment,
+   written before any validation run, from the calibration runs only.
+5. **Budget and deadline**: about 80 VM hours (section 6) at about $0.34 an hour, roughly $27 of the trial's
+   $300 credit, plus the disk while it is kept. The trial started on 2026-12-11 and lasts 90 days: **every
+   calibration and validation run must finish by 2027-03-11**, or the remaining runs move to an equivalent
+   8-physical-core x86 Linux machine (recorded in the run manifests, as every environment is).
+6. **Provisioning** (5.3): `bench/phase4/provision.sh` uses the gcloud CLI (a network of its own, ssh from the
+   operator's IP only, cloud-init as the instance's user-data); between sessions the VM is stopped, at the end
+   deleted. The environment record takes the machine type, zone and CPU platform from the GCE metadata server.
