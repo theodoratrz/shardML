@@ -475,6 +475,13 @@ def set_rtt(state, rtt):
         if within(measured, rtt, TUNE_TOLERANCE):
             break
         delay = adjust_delay_us(delay, rtt, measured)
+        if delay == 0:  # even the smallest delay overshoots: netem's floor on this machine (amendment 7)
+            apply_netem(ids, ips, 0)
+            state.update(delayUs=0, rtt=0)
+            STATE.write_text(json.dumps(state, indent=2) + "\n")
+            raise Failure(f"{rtt} ms is below netem's floor here: {state['tuning'][-1]['delayUs']} us each way already "
+                          f"measures {measured:.3f} ms. Use `rtt 0` (native, no netem) or a larger RTT; "
+                          "`cluster.py probe` shows the floor. netem is now off.")
     else:
         if rtt > 0:
             apply_netem(ids, ips, delay)  # the last correction; verification decides
