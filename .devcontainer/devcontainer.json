@@ -1,0 +1,14 @@
+// A codespace for the Phase 4 cluster's dry run (bench/README.md, "Dry run in a codespace"): native x86, Docker
+// inside the codespace, Java 21 and Maven for the driver, Python 3 for the harness. 16 cores (8 physical, the
+// GCP VM's shape) so that cluster.py allocates exactly as on the VM; about 16 core-hours an hour of the free
+// monthly quota.
+{
+  "name": "shardml",
+  "image": "mcr.microsoft.com/devcontainers/java:1-21-bookworm",
+  "features": {
+    "ghcr.io/devcontainers/features/java:1": { "version": "none", "installMaven": "true" },
+    "ghcr.io/devcontainers/features/docker-in-docker:2": {}
+  },
+  "hostRequirements": { "cpus": 16 },
+  "postCreateCommand": "sudo apt-get update -q && sudo apt-get install -y -q python3 iproute2 util-linux && mvn -B -q install -DskipTests"
+}

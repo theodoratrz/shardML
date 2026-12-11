@@ -64,7 +64,7 @@ PING_TOLERANCE = 0.10
 TUNE_TOLERANCE = 0.05  # the delay is tuned to half the verification's tolerance
 TUNE_ROUNDS = 4
 SELECT1_SAMPLES = 21  # the first (connection setup) is dropped
-HOST_RESERVED_GB = 16
+HOST_RESERVED_GB = 16  # at most; a quarter of the RAM on smaller machines (8 GB of 32)
 MAX_MEM_PER_NODE_GB = 24
 
 
@@ -138,7 +138,8 @@ def allocate(cores, numa_of, cores_per_node=None, host_cores=1, driver_min=2, no
 
 
 def mem_per_node_gb(total_gb, nodes=len(NODES)):
-    gb = min(MAX_MEM_PER_NODE_GB, int((total_gb - HOST_RESERVED_GB) // nodes))
+    reserved = min(HOST_RESERVED_GB, total_gb / 4)  # the host and the driver's JVM
+    gb = min(MAX_MEM_PER_NODE_GB, int((total_gb - reserved) // nodes))
     if gb < 2:
         raise Failure(f"{total_gb:.1f} GB of memory leaves {gb} GB per node; give --mem-per-node")
     return gb
@@ -293,15 +294,28 @@ def git_commit():
     return {"commit": head, "dirty": dirty}
 
 
-def azure_instance():
+def cloud_instance():
+    """The machine type and zone from the cloud's metadata server: GCE, else Azure; neither on a laptop."""
+    errors = []
+    try:
+        base = "http://metadata.google.internal/computeMetadata/v1/instance/"
+        out = {"cloud": "gce"}
+        for key in ("machine-type", "zone", "cpu-platform"):
+            req = urllib.request.Request(base + key, headers={"Metadata-Flavor": "Google"})
+            with urllib.request.urlopen(req, timeout=2) as r:
+                out[key] = r.read().decode().rsplit("/", 1)[-1]
+        return out
+    except Exception as e:
+        errors.append(f"gce: {e}")
     try:
         req = urllib.request.Request("http://169.254.169.254/metadata/instance/compute?api-version=2021-02-01",
                                      headers={"Metadata": "true"})
         with urllib.request.urlopen(req, timeout=2) as r:
             c = json.load(r)
-        return {k: c.get(k) for k in ("vmSize", "location", "zone", "offer", "sku", "version")}
-    except Exception as e:  # not on Azure, or IMDS unreachable
-        return {"unavailable": str(e)}
+        return {"cloud": "azure", **{k: c.get(k) for k in ("vmSize", "location", "zone", "offer", "sku", "version")}}
+    except Exception as e:
+        errors.append(f"azure: {e}")
+    return {"unavailable": errors}
 
 
 def host_facts():
@@ -311,7 +325,7 @@ def host_facts():
     if shutil.which("lscpu"):
         facts["lscpu"] = sh(["lscpu"]).strip().splitlines()
         facts["lscpuE"] = sh(["lscpu", "-e"]).strip().splitlines()
-    facts["azure"] = azure_instance()
+    facts["cloud"] = cloud_instance()
     return facts
 
 

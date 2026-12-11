@@ -103,17 +103,21 @@ the container; the safe reset is `bench/down.sh` then `bench/up.sh`.
 ## Phase 4 cluster (the VM)
 
 The validation and calibration runs use the same Compose file on one x86 VM,
-with each node pinned to its own physical cores and netem between the nodes
-(`docs/phase4-validation-plan.md`, section 5 and amendment 5). From the laptop:
+with each node pinned to its own physical core and netem between the nodes
+(`docs/phase4-validation-plan.md`, section 5 and amendments 5 and 6). The VM is
+a `t2d-standard-8` on Google Cloud's free trial: 8 physical cores (SMT off) and
+32 GB. The trial is never charged unless you activate a full account yourself.
+Needs the gcloud CLI (`brew install --cask google-cloud-sdk`, then `gcloud init`
+with the trial's project). From the laptop:
 
 ```sh
-bench/phase4/provision.sh create       # resource group, VM, ssh from this machine's IP only
+bench/phase4/provision.sh create       # network, ssh from this machine's IP only, the VM
 bench/phase4/provision.sh sync         # the committed HEAD as a git bundle; mvn install on the VM
 bench/phase4/provision.sh up 0.5       # cluster.py up --rtt 0.5 on the VM
 bench/phase4/provision.sh ssh          # a shell in ~/shardML
 bench/phase4/provision.sh fetch        # the VM's bench-runs/ into bench-runs/vm/
-bench/phase4/provision.sh stop         # deallocate between sessions; start re-opens ssh
-bench/phase4/provision.sh destroy      # delete the resource group, after a confirmation
+bench/phase4/provision.sh stop         # between sessions; start re-opens ssh
+bench/phase4/provision.sh destroy      # delete everything, after a confirmation
 ```
 
 On the VM:
@@ -126,17 +130,18 @@ CLUSTER=phase4 ENTRY=workers CLIENTS=6 bench/calibration/run.sh
 bench/phase4/cluster.py down
 ```
 
-`cluster.py plan` prints the allocation without changing anything. On a
-Standard_D32s_v5 (16 physical cores) the host keeps one core, each node gets two
-and the driver the remaining seven; on a D16s_v5, one core per node. A node's
-memory is limited with no swap, and `shared_buffers` is a quarter of it.
+`cluster.py plan` prints the allocation without changing anything. With 8
+physical cores the host keeps one, each node gets one and the driver the other
+three. A node's memory is limited (5 GB on 32 GB) with no swap, and
+`shared_buffers` is a quarter of it.
 
 Every `up`, `rtt` and `verify` writes an environment record,
 `bench-runs/env/<time>-rtt<RTT>.json` (cpusets, memory limits, netem and the
 tuning that reached the RTT, ping medians per pair, a coordinator → worker
-`SELECT 1`, metadata sync, kernel, Docker, `lscpu`, the Azure VM size). Any
-failed check exits 1. `run.sh` keeps that record with the session as
-`environment.json` and runs the driver under `taskset` on the driver's cores.
+`SELECT 1`, metadata sync, kernel, Docker, `lscpu`, the machine type from the
+cloud's metadata server). Any failed check exits 1. `run.sh` keeps that record
+with the session as `environment.json` and runs the driver under `taskset` on
+the driver's cores.
 
 `cluster.py up --local --mem-per-node 1` works on a laptop, to try the script:
 emulation and swap become warnings. Docker Desktop's ping varies by about ±8%
@@ -145,3 +150,30 @@ Nothing measured on a laptop is a result.
 
 `python3 bench/phase4/test_cluster.py` tests the allocation, the netem script and
 the parsing without Docker.
+
+### Dry run in a codespace
+
+Before the VM, the cluster script can be tried on native x86 for free in a
+GitHub codespace (`.devcontainer/`: 16 cores, which is 8 physical, the VM's
+shape; about 16 core-hours an hour of the monthly free quota). Nothing measured
+there is a result: it checks the script, not the model. Create the codespace on
+the branch (Code → Codespaces → ⋯ → New with options → 16-core), wait for
+`postCreateCommand` to finish building, then:
+
+```sh
+python3 bench/phase4/test_cluster.py
+python3 bench/phase4/cluster.py plan          # 8 physical cores, 2 threads each; driver 3 cores
+python3 bench/phase4/cluster.py up --rtt 0.5  # every check ok, no --local needed
+python3 bench/phase4/cluster.py rtt 0.1       # the hardest target for netem
+python3 bench/phase4/cluster.py rtt 2
+for i in 1 2 3; do python3 bench/phase4/cluster.py verify | grep -E 'ping|FAIL|verified'; done
+CLUSTER=phase4 ENTRY=workers KEYS=30000 WARMUP=5 DURATION=20 CLIENTS=6 ONLY='point/' bench/calibration/run.sh
+python3 bench/phase4/cluster.py down
+```
+
+Bring back `bench-runs/env/*.json` and the `run.sh` output (download them from
+the codespace's explorer), then stop the codespace (it stops by itself when
+idle) and delete it. What to look for: `plan` pairs each core's two threads; `up`
+passes without `--local`; the pings stay within 10% at each RTT, run after run;
+if netem fails, the error says which `tc` command, which tells whether the
+codespace's kernel has netem at all.

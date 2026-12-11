@@ -77,6 +77,7 @@ class Memory(unittest.TestCase):
     def test_sizes(self):
         self.assertEqual(cluster.mem_per_node_gb(125.8), 24)
         self.assertEqual(cluster.mem_per_node_gb(62.8), 11)
+        self.assertEqual(cluster.mem_per_node_gb(31.3), 5)  # t2d-standard-8 (32 GB)
         with self.assertRaises(cluster.Failure):
             cluster.mem_per_node_gb(7.7)
 

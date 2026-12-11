@@ -1,18 +1,22 @@
 #!/usr/bin/env bash
-# The Phase 4 VM on Azure (docs/phase4-validation-plan.md 5.3, step P4.5), with the Azure CLI only.
+# The Phase 4 VM on Google Cloud's free trial (docs/phase4-validation-plan.md 5.3 and amendment 6, step P4.5),
+# with the gcloud CLI only.
 #
-#   bench/phase4/provision.sh create          resource group, VM (cloud-init.yaml), NSG: ssh from this machine's IP only
+#   bench/phase4/provision.sh create          network, ssh from this machine's IP only, the VM (cloud-init.yaml)
 #   bench/phase4/provision.sh sync [COMMIT]   ship COMMIT (default HEAD) as a git bundle, check it out, build the jars
-#   bench/phase4/provision.sh up RTT          sync nothing; on the VM: bench/phase4/cluster.py up --rtt RTT
+#   bench/phase4/provision.sh up RTT          on the VM: bench/phase4/cluster.py up --rtt RTT
 #   bench/phase4/provision.sh ssh [CMD..]     a shell (or a command) on the VM, in ~/shardML
 #   bench/phase4/provision.sh fetch           copy the VM's bench-runs/ here, under bench-runs/vm/
-#   bench/phase4/provision.sh stop            deallocate (between sessions: no compute billed; the disk is kept)
-#   bench/phase4/provision.sh start           start again, and re-open ssh to this machine's current IP
-#   bench/phase4/provision.sh destroy         delete the resource group: everything, after a confirmation
+#   bench/phase4/provision.sh stop            stop the VM between sessions (only its disk uses credit)
+#   bench/phase4/provision.sh start           start it again, and re-open ssh to this machine's current IP
+#   bench/phase4/provision.sh destroy         delete the VM, its disk, the firewall rule and the network
 #
-# Environment: RG (default shardml-phase4), LOCATION (default westeurope), VM (default shardml-p4), VM_SIZE
-# (default Standard_D32s_v5; Standard_D16s_v5 is the plan's smaller candidate), ADMIN (default shardml),
-# SSH_KEY (default ~/.ssh/id_ed25519.pub, else ~/.ssh/id_rsa.pub), OPERATOR_IP (default: asked of api.ipify.org).
+# Environment: PROJECT (default: gcloud's configured project), ZONE (default us-central1-a), VM (default
+# shardml-p4), MACHINE (default t2d-standard-8: 8 physical cores, SMT off, 32 GB), OPERATOR_IP (default: asked
+# of api.ipify.org).
+# Free: the free trial's billing account is never charged unless its owner activates a full account, which
+# this script never does; the trial allows 8 vCPUs at once, exactly one t2d-standard-8. The trial's credit
+# and its 90 days are the budget (amendment 6).
 # The code is not cloned from GitHub: `sync` sends a bundle of the one commit, so the VM needs no credentials,
 # runs exactly what is committed (uncommitted changes are not sent), and the records carry the commit hash.
 # Results stay on the VM under ~/shardML/bench-runs until `fetch`; `destroy` deletes them.
@@ -20,19 +24,19 @@ set -euo pipefail
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
 ROOT="$(cd "$HERE/../.." && pwd)"
-RG=${RG:-shardml-phase4}
-LOCATION=${LOCATION:-westeurope}
+PROJECT=${PROJECT:-$(gcloud config get-value project 2>/dev/null || true)}
+ZONE=${ZONE:-us-central1-a}
+REGION=${ZONE%-*}
 VM=${VM:-shardml-p4}
-VM_SIZE=${VM_SIZE:-Standard_D32s_v5}
-ADMIN=${ADMIN:-shardml}
-if [[ -z "${SSH_KEY:-}" ]]; then
-	SSH_KEY=~/.ssh/id_ed25519.pub
-	[[ -f $SSH_KEY ]] || SSH_KEY=~/.ssh/id_rsa.pub
-fi
-SSH_OPTS=(-o StrictHostKeyChecking=accept-new -o ServerAliveInterval=30)
+MACHINE=${MACHINE:-t2d-standard-8}
+NETWORK=shardml
+G=(--project "$PROJECT" --quiet)
 
 log() { echo "provision: $*" >&2; }
 die() { log "$*"; exit 1; }
+
+command -v gcloud >/dev/null || die "the gcloud CLI is needed (brew install --cask google-cloud-sdk; gcloud init)"
+[[ -n $PROJECT ]] || die "no project: set PROJECT or run gcloud init"
 
 operator_ip() {
 	local ip=${OPERATOR_IP:-$(curl -fsS --max-time 10 https://api.ipify.org)}
@@ -43,52 +47,59 @@ operator_ip() {
 open_ssh() {
 	local ip
 	ip=$(operator_ip)
-	az network nsg rule create -g "$RG" --nsg-name "${VM}NSG" -n ssh-operator --priority 100 --direction Inbound \
-		--access Allow --protocol Tcp --destination-port-ranges 22 --source-address-prefixes "$ip/32" -o none
+	if gcloud compute firewall-rules describe shardml-ssh "${G[@]}" >/dev/null 2>&1; then
+		gcloud compute firewall-rules update shardml-ssh "${G[@]}" --source-ranges "$ip/32"
+	else
+		gcloud compute firewall-rules create shardml-ssh "${G[@]}" --network "$NETWORK" --direction INGRESS \
+			--action ALLOW --rules tcp:22 --source-ranges "$ip/32"
+	fi
 	log "ssh open to $ip only"
 }
 
-vm_ip() {
-	az vm show -d -g "$RG" -n "$VM" --query publicIps -o tsv
+on_vm() { # a command on the VM, in ~/shardML when it exists
+	gcloud compute ssh "$VM" "${G[@]}" --zone "$ZONE" --command "cd ~/shardML 2>/dev/null || cd ~; $*"
 }
 
-on_vm() { # a command on the VM, in ~/shardML when it exists
-	local ip
-	ip=$(vm_ip)
-	[[ -n $ip ]] || die "the VM has no public IP (stopped? run start)"
-	ssh "${SSH_OPTS[@]}" "$ADMIN@$ip" "cd ~/shardML 2>/dev/null || cd ~; $*"
+quota() { # the region's limit for a metric, or 0
+	gcloud compute regions describe "$REGION" "${G[@]}" --format=json |
+		python3 -c 'import json, sys
+q = {x["metric"]: x["limit"] for x in json.load(sys.stdin)["quotas"]}
+print(int(q.get(sys.argv[1], 0)))' "$1"
 }
 
 cmd=${1:-}
 shift || true
 case $cmd in
 create)
-	command -v az >/dev/null || die "the Azure CLI (az) is needed"
-	[[ -f $SSH_KEY ]] || die "no public key at $SSH_KEY; set SSH_KEY"
-	init=$(mktemp)
-	trap 'rm -f "$init"' EXIT
-	sed "s/__ADMIN__/$ADMIN/g" "$HERE/cloud-init.yaml" >"$init"
-	az group create -n "$RG" -l "$LOCATION" --tags project=shardml phase=4 -o none
-	log "creating $VM ($VM_SIZE) in $RG/$LOCATION"
-	az vm create -g "$RG" -n "$VM" --size "$VM_SIZE" --image Ubuntu2404 \
-		--admin-username "$ADMIN" --ssh-key-values "$SSH_KEY" \
-		--os-disk-size-gb 256 --storage-sku Premium_LRS --public-ip-sku Standard \
-		--nsg-rule NONE --custom-data "$init" -o none
+	gcloud services enable compute.googleapis.com "${G[@]}"
+	cpus=${MACHINE##*-}
+	for metric in CPUS T2D_CPUS; do
+		limit=$(quota "$metric")
+		(( limit >= cpus )) || die "$REGION allows $limit $metric; $MACHINE needs $cpus (try another ZONE)"
+	done
+	if ! gcloud compute networks describe "$NETWORK" "${G[@]}" >/dev/null 2>&1; then
+		gcloud compute networks create "$NETWORK" "${G[@]}" --subnet-mode auto
+	fi
 	open_ssh
-	log "waiting for cloud-init"
-	on_vm "cloud-init status --wait >/dev/null; docker --version; java -version 2>&1 | head -1; nproc; free -g | head -2"
-	log "ready: $ADMIN@$(vm_ip); next: $0 sync"
+	log "creating $VM ($MACHINE) in $PROJECT/$ZONE"
+	gcloud compute instances create "$VM" "${G[@]}" --zone "$ZONE" --machine-type "$MACHINE" \
+		--network "$NETWORK" --image-family ubuntu-2404-lts-amd64 --image-project ubuntu-os-cloud \
+		--boot-disk-size 100GB --boot-disk-type pd-balanced \
+		--metadata-from-file user-data="$HERE/cloud-init.yaml" --labels project=shardml,phase=4
+	log "waiting for ssh and cloud-init"
+	for _ in $(seq 30); do on_vm true 2>/dev/null && break; sleep 10; done
+	on_vm 'cloud-init status --wait >/dev/null; sudo usermod -aG docker "$USER"; docker --version; java -version 2>&1 | head -1; nproc; free -g | head -2'
+	log "ready; next: $0 sync"
 	;;
 sync)
 	commit=$(git -C "$ROOT" rev-parse --verify "${1:-HEAD}^{commit}")
 	[[ -z $(git -C "$ROOT" status --porcelain --untracked-files=no) ]] ||
 		log "note: uncommitted changes are not sent; the VM runs $commit as committed"
-	bundle=$(mktemp)
-	trap 'rm -f "$bundle"; git -C "$ROOT" update-ref -d refs/shardml/sync 2>/dev/null || true' EXIT
+	bundle=$(mktemp -d)/shardml.bundle
+	trap 'rm -rf "$(dirname "$bundle")"; git -C "$ROOT" update-ref -d refs/shardml/sync 2>/dev/null || true' EXIT
 	git -C "$ROOT" update-ref refs/shardml/sync "$commit"
 	git -C "$ROOT" bundle create -q "$bundle" refs/shardml/sync
-	ip=$(vm_ip)
-	scp -q "${SSH_OPTS[@]}" "$bundle" "$ADMIN@$ip:shardml.bundle"
+	gcloud compute scp "$bundle" "$VM:shardml.bundle" "${G[@]}" --zone "$ZONE"
 	# a fetch into the existing clone keeps bench-runs/ (ignored by git), the results
 	on_vm "set -e; cd ~
 		[ -d shardML/.git ] || git clone -q --no-checkout shardml.bundle shardML
@@ -103,34 +114,36 @@ up)
 	;;
 ssh)
 	if [[ $# -eq 0 ]]; then
-		ssh -t "${SSH_OPTS[@]}" "$ADMIN@$(vm_ip)" "cd ~/shardML 2>/dev/null; exec bash -l"
+		gcloud compute ssh "$VM" "${G[@]}" --zone "$ZONE" -- -t "cd ~/shardML 2>/dev/null; exec bash -l"
 	else
 		on_vm "$(printf '%q ' "$@")"
 	fi
 	;;
 fetch)
 	mkdir -p "$ROOT/bench-runs/vm"
-	rsync -a -e "ssh ${SSH_OPTS[*]}" "$ADMIN@$(vm_ip):shardML/bench-runs/" "$ROOT/bench-runs/vm/"
+	gcloud compute scp --recurse "$VM:shardML/bench-runs/*" "$ROOT/bench-runs/vm/" "${G[@]}" --zone "$ZONE"
 	log "copied to bench-runs/vm/"
 	;;
 stop)
-	az vm deallocate -g "$RG" -n "$VM" -o none
-	log "deallocated (the disk, and the results on it, are kept)"
+	gcloud compute instances stop "$VM" "${G[@]}" --zone "$ZONE"
+	log "stopped (the disk, and the results on it, are kept)"
 	;;
 start)
-	az vm start -g "$RG" -n "$VM" -o none
+	gcloud compute instances start "$VM" "${G[@]}" --zone "$ZONE"
 	open_ssh
-	log "started: $ADMIN@$(vm_ip); the cluster is down after a restart: $0 up RTT"
+	log "started; the cluster is down after a restart: $0 up RTT"
 	;;
 destroy)
-	log "this deletes resource group $RG: the VM, its disk and every result not fetched"
-	read -r -p "type the resource group's name to confirm: " answer
-	[[ $answer == "$RG" ]] || die "not confirmed"
-	az group delete -n "$RG" --yes
-	log "deleted $RG"
+	log "this deletes $VM, its disk (every result not fetched), the firewall rule and the network"
+	read -r -p "type the VM's name to confirm: " answer
+	[[ $answer == "$VM" ]] || die "not confirmed"
+	gcloud compute instances delete "$VM" "${G[@]}" --zone "$ZONE" --delete-disks all || true
+	gcloud compute firewall-rules delete shardml-ssh "${G[@]}" || true
+	gcloud compute networks delete "$NETWORK" "${G[@]}" || true
+	log "deleted"
 	;;
 *)
-	sed -n '2,19p' "$0" | sed 's/^# \{0,1\}//'
+	sed -n '2,24p' "$0" | sed 's/^# \{0,1\}//'
 	exit 2
 	;;
 esac
