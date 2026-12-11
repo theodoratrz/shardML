@@ -625,3 +625,24 @@ replaces section 5.1's two candidate sizes, section 5.3's provider, and amendmen
 6. **Provisioning** (5.3): `bench/phase4/provision.sh` uses the gcloud CLI (a network of its own, ssh from the
    operator's IP only, cloud-init as the instance's user-data); between sessions the VM is stopped, at the end
    deleted. The environment record takes the machine type, zone and CPU platform from the GCE metadata server.
+
+### Amendment 7 (2026-12-11): the lowest RTT level is native, not 0.1 ms
+
+**Timing.** Before any calibration or validation run; it rests on the cluster script's dry run in a GitHub
+codespace (native x86, kernel 6.8 on Azure), which measured the network and nothing of the model.
+
+1. **netem has a floor.** With netem off, the median ping between the Citus containers was 0.026 ms. With
+   any delay from 1 to 100 us each way it was 0.257 ms, flat; above that it grew as expected (150 us: 0.355 ms,
+   250 us: 0.556 ms; 222 us: 0.499 ms; 987 us: 2.02 ms, within 1% at both 0.5 and 2 ms, run after run). Any
+   netem delay costs about 0.115 ms per direction on top of its setting, so a round trip between 0.03 and about
+   0.26 ms cannot be produced, and section 5.2's 0.1 ms level is unreachable.
+2. **The RTT levels are native, 0.5 and 2 ms** (sections 1.1, 1a and 5.2): native means no netem, the containers'
+   own round trip over the Docker bridge, measured (median ping per pair) and recorded in every session's
+   environment record; it is the lowest RTT the machine has, and it stands for nodes close together. The
+   calibration fits c_2pc at each of the three levels as before, the native level at its measured RTT.
+   Section 5.2's 10% check applies to 0.5 and 2 ms; at the native level the median is recorded, not checked.
+   The minimum subset (section 6) is at 0.5 ms and is unchanged.
+3. **The floor is checked on the VM.** The first session on the VM runs `cluster.py probe` (the median ping at
+   delays from 0 to 250 us) and keeps its record. The levels stay native, 0.5 and 2 ms whatever it shows; it
+   only confirms that 0.5 ms is above the VM's floor. If it is not, a further amendment, written before any
+   calibration run, sets the middle level.
