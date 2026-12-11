@@ -74,6 +74,11 @@ class Allocation(unittest.TestCase):
         alloc, cpn = cluster.allocate(cluster.split_threads(cores), numa)
         self.assertEqual((cpn, alloc["host"], alloc["coordinator"], alloc["driver"]), (1, [0], [1], [5, 6, 7]))
 
+    def test_four_threads_no_host_no_driver(self):
+        cores, numa = cluster.parse_topology(topo(2))  # a 4-vCPU codespace: 2 cores x 2 threads
+        alloc, cpn = cluster.allocate(cluster.split_threads(cores), numa, host_cores=0, driver_min=0)
+        self.assertEqual((cpn, alloc["host"], alloc["worker3"], alloc["driver"]), (1, [], [3], []))
+
     def test_no_hyperthreads(self):
         cores, numa = cluster.parse_topology(topo(12, threads=1))
         alloc, cpn = cluster.allocate(cores, numa)

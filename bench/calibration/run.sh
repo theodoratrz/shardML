@@ -95,7 +95,9 @@ print(format(d["rttMs"], "g"), d["driverCpus"], d["sharedBuffers"], str(d["local
 	fi
 	RTT=$env_rtt
 	export COMPOSE_FILE="$BENCH/docker-compose.yml:$ROOT/bench-runs/env/compose.phase4.yml" SHARED_BUFFERS
-	if command -v taskset >/dev/null; then
+	if [[ $DRIVER_CPUS == - ]]; then
+		echo "calibration: the driver has no cores of its own (a dry run); it runs unpinned" >&2
+	elif command -v taskset >/dev/null; then
 		JAVA=(taskset -c "$DRIVER_CPUS" java)
 	elif [[ $env_local != true ]]; then
 		echo "calibration: taskset is needed to pin the driver (util-linux)" >&2

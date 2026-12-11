@@ -428,7 +428,7 @@ END $$;""")
         "cpus": {"coresPerNode": state["coresPerNode"], "physicalCores": state["physicalCores"],
                  "threadsPerCore": state["threadsPerCore"], "splitThreads": state.get("splitThreads", False),
                  "allocation": {k: format_cpulist(v) for k, v in state["alloc"].items()}},
-        "driverCpus": format_cpulist(state["alloc"]["driver"]),
+        "driverCpus": format_cpulist(state["alloc"]["driver"]) or "-",  # "-": the driver is not pinned
         "memGbPerNode": state["memGb"],
         "sharedBuffers": state["sharedBuffers"],
         "citusImage": CITUS_IMAGE,
@@ -494,7 +494,7 @@ def plan(args):
     physical = len(cores)
     if args.split_threads:
         cores = split_threads(cores)
-    alloc, cpn = allocate(cores, numa_of, args.cores_per_node)
+    alloc, cpn = allocate(cores, numa_of, args.cores_per_node, host_cores=args.host_cores, driver_min=args.driver_cores)
     mem = args.mem_per_node or mem_per_node_gb(mem_total_gb())
     shared = args.shared_buffers or f"{mem * 1024 // 4}MB"
     return {"alloc": alloc, "coresPerNode": cpn, "physicalCores": physical, "threadsPerCore": threads,
@@ -514,6 +514,9 @@ def main():
         p.add_argument("--local", action="store_true", help="a laptop: emulation and swap are warnings")
         p.add_argument("--split-threads", action="store_true",
                        help="a dry run only: each hardware thread counts as a core (nodes may share a physical core)")
+        p.add_argument("--host-cores", type=int, default=1, help="cores kept for the host (0: a dry run)")
+        p.add_argument("--driver-cores", type=int, default=2,
+                       help="the driver's minimum (it gets every core left; 0: a dry run, the driver unpinned)")
     p = sub.add_parser("rtt")
     p.add_argument("rtt", type=float)
     sub.add_parser("verify")
