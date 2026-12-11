@@ -7,6 +7,7 @@ verified cluster, one to tear it down.
   bench/phase4/cluster.py verify           verify again (before every session)
   bench/phase4/cluster.py down             stop the cluster and discard its data
   bench/phase4/cluster.py plan             print the CPU and memory allocation, change nothing
+  bench/phase4/cluster.py probe            the measured RTT at a range of netem delays (a diagnostic; leaves no netem)
 
 Pinning (5.1): the host's CPUs are grouped into physical cores (sysfs topology: the hyperthreads of a core
 always go together). The host keeps the first core (interrupts, docker, the collectors), each Citus node gets
@@ -481,6 +482,29 @@ def set_rtt(state, rtt):
     STATE.write_text(json.dumps(state, indent=2) + "\n")
 
 
+PROBE_DELAYS_US = (0, 1, 5, 10, 20, 30, 50, 75, 100, 150, 250)
+
+
+def probe():
+    """The median ping over all pairs at each netem delay: where netem's floor lies on this machine."""
+    ids = containers()
+    ips = {n: ip_of(ids[n]) for n in NODES}
+    rows = []
+    try:
+        for d in PROBE_DELAYS_US:
+            apply_netem(ids, ips, d)
+            median = statistics.median(p["medianMs"] for p in ping_pairs(ids, ips).values())
+            rows.append({"delayUsEachWay": d, "medianMs": round(median, 4)})
+            print(f"{d:5d} us each way -> median {median:.4f} ms", flush=True)
+    finally:
+        apply_netem(ids, ips, 0)
+    STATE_DIR.mkdir(parents=True, exist_ok=True)
+    stamp = datetime.datetime.now(datetime.timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+    path = STATE_DIR / f"{stamp}-probe.json"
+    path.write_text(json.dumps({"host": host_facts(), "probe": rows}, indent=2) + "\n")
+    print(f"probe: {path}; netem removed (cluster.py rtt R to set one)")
+
+
 def load_state():
     if not STATE.exists():
         raise Failure("no cluster state; run `up` first")
@@ -520,6 +544,7 @@ def main():
     p = sub.add_parser("rtt")
     p.add_argument("rtt", type=float)
     sub.add_parser("verify")
+    sub.add_parser("probe")
     sub.add_parser("down")
     args = ap.parse_args()
     os.chdir(BENCH)
@@ -544,6 +569,10 @@ def main():
             s = load_state()
             set_rtt(s, args.rtt)
             return verify(s, s["local"])
+        if args.cmd == "probe":
+            ensure_helper()
+            probe()
+            return 0
         if args.cmd == "verify":
             ensure_helper()
             s = load_state()
