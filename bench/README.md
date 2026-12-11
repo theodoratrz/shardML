@@ -154,16 +154,20 @@ the parsing without Docker.
 ### Dry run in a codespace
 
 Before the VM, the cluster script can be tried on native x86 for free in a
-GitHub codespace (`.devcontainer/`: 16 cores, which is 8 physical, the VM's
-shape; about 16 core-hours an hour of the monthly free quota). Nothing measured
+GitHub codespace (`.devcontainer/`: 8 cores, about 8 core-hours an hour of the
+monthly free quota). Those are 4 physical cores with 2 threads each, so the
+script runs with `--split-threads`: each thread counts as a core, which gives
+the VM's allocation (host 1, each node 1, driver 3); on the VM, where every core
+has one thread, the option is not needed. Nothing measured
 there is a result: it checks the script, not the model. Create the codespace on
-the branch (Code → Codespaces → ⋯ → New with options → 16-core), wait for
+the branch (https://codespaces.new/theodoratrz/shardML/tree/phase-4-validation, machine
+type 8-core), wait for
 `postCreateCommand` to finish building, then:
 
 ```sh
 python3 bench/phase4/test_cluster.py
-python3 bench/phase4/cluster.py plan          # 8 physical cores, 2 threads each; driver 3 cores
-python3 bench/phase4/cluster.py up --rtt 0.5  # every check ok, no --local needed
+python3 bench/phase4/cluster.py plan --split-threads          # host 1, each node 1, driver 3
+python3 bench/phase4/cluster.py up --rtt 0.5 --split-threads  # every check ok, no --local needed
 python3 bench/phase4/cluster.py rtt 0.1       # the hardest target for netem
 python3 bench/phase4/cluster.py rtt 2
 for i in 1 2 3; do python3 bench/phase4/cluster.py verify | grep -E 'ping|FAIL|verified'; done
@@ -173,7 +177,7 @@ python3 bench/phase4/cluster.py down
 
 Bring back `bench-runs/env/*.json` and the `run.sh` output (download them from
 the codespace's explorer), then stop the codespace (it stops by itself when
-idle) and delete it. What to look for: `plan` pairs each core's two threads; `up`
-passes without `--local`; the pings stay within 10% at each RTT, run after run;
+idle) and delete it. What to look for: `up` passes without `--local` (one
+warning, for `--split-threads`); the pings stay within 10% at each RTT, run after run;
 if netem fails, the error says which `tc` command, which tells whether the
 codespace's kernel has netem at all.

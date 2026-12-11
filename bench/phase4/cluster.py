@@ -137,6 +137,12 @@ def allocate(cores, numa_of, cores_per_node=None, host_cores=1, driver_min=2, no
     return out, cores_per_node
 
 
+def split_threads(cores):
+    """Every hardware thread as a core of its own: only for a dry run on a machine with too few physical cores
+    (a codespace). Two nodes may then share a physical core, so CPU from such a run is never a result."""
+    return sorted(([cpu] for core in cores for cpu in core), key=lambda c: c[0])
+
+
 def mem_per_node_gb(total_gb, nodes=len(NODES)):
     reserved = min(HOST_RESERVED_GB, total_gb / 4)  # the host and the driver's JVM
     gb = min(MAX_MEM_PER_NODE_GB, int((total_gb - reserved) // nodes))
@@ -374,6 +380,9 @@ def verify(state, local):
             if a < b:
                 overlap |= set(state["alloc"][a]) & set(state["alloc"][b])
     check("disjoint cpusets", not overlap, f"shared CPUs: {sorted(overlap) or 'none'}")
+    if state.get("splitThreads") and state["threadsPerCore"] > 1:
+        checks.append({"name": "whole physical cores", "ok": True, "warning": True,
+                       "detail": "--split-threads: a dry run; nodes may share a physical core, CPU is not a result"})
 
     pings = ping_pairs(ids, ips)
     rtt = state["rtt"]
@@ -417,7 +426,7 @@ END $$;""")
         "ping": pings,
         "select1CoordinatorToWorkers": select1,
         "cpus": {"coresPerNode": state["coresPerNode"], "physicalCores": state["physicalCores"],
-                 "threadsPerCore": state["threadsPerCore"],
+                 "threadsPerCore": state["threadsPerCore"], "splitThreads": state.get("splitThreads", False),
                  "allocation": {k: format_cpulist(v) for k, v in state["alloc"].items()}},
         "driverCpus": format_cpulist(state["alloc"]["driver"]),
         "memGbPerNode": state["memGb"],
@@ -481,12 +490,15 @@ def load_state():
 def plan(args):
     ensure_helper()
     cores, numa_of = topology()
+    threads = max(len(c) for c in cores)
+    physical = len(cores)
+    if args.split_threads:
+        cores = split_threads(cores)
     alloc, cpn = allocate(cores, numa_of, args.cores_per_node)
     mem = args.mem_per_node or mem_per_node_gb(mem_total_gb())
     shared = args.shared_buffers or f"{mem * 1024 // 4}MB"
-    threads = max(len(c) for c in cores)
-    return {"alloc": alloc, "coresPerNode": cpn, "physicalCores": len(cores), "threadsPerCore": threads,
-            "memGb": mem, "sharedBuffers": shared, "local": args.local}
+    return {"alloc": alloc, "coresPerNode": cpn, "physicalCores": physical, "threadsPerCore": threads,
+            "splitThreads": args.split_threads, "memGb": mem, "sharedBuffers": shared, "local": args.local}
 
 
 def main():
@@ -500,6 +512,8 @@ def main():
         p.add_argument("--mem-per-node", type=int, help="GB")
         p.add_argument("--shared-buffers", help="e.g. 6GB (default: a quarter of the node's memory)")
         p.add_argument("--local", action="store_true", help="a laptop: emulation and swap are warnings")
+        p.add_argument("--split-threads", action="store_true",
+                       help="a dry run only: each hardware thread counts as a core (nodes may share a physical core)")
     p = sub.add_parser("rtt")
     p.add_argument("rtt", type=float)
     sub.add_parser("verify")
