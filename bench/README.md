@@ -154,7 +154,8 @@ the parsing without Docker.
 ### Dry run in a codespace
 
 Before the VM, the cluster script can be tried on native x86 for free in a
-GitHub codespace (`.devcontainer/`). Nothing measured there is a result: it
+GitHub codespace, with GitHub's default image (Docker, Java, Maven and
+Python are already there). Nothing measured there is a result: it
 checks the script, not the model. Codespaces count each hardware thread as a
 core, and personal accounts are offered few, so the script runs with
 `--split-threads` (each thread counts as a core) and, on 4 cores, with no core
@@ -166,10 +167,12 @@ kept for the host or the driver:
 | 4-core | `--split-threads --host-cores 0 --driver-cores 0` | each node 1; host and driver unpinned |
 
 Create it at https://codespaces.new/theodoratrz/shardML/tree/phase-4-validation
-(the largest machine type offered), wait for `postCreateCommand` to finish
-building, then, with `OPTS` set from the table:
+(the largest machine type offered); once its terminal opens, build (`java
+-version` must say 21; if not, `sdk install java` a 21 from `sdk list java` and
+make it the default), then run, with `OPTS` set from the table:
 
 ```sh
+java -version && mvn -B -q install -DskipTests
 OPTS="--split-threads --host-cores 0 --driver-cores 0"   # 4-core; "--split-threads" on 8-core
 python3 bench/phase4/test_cluster.py
 python3 bench/phase4/cluster.py plan $OPTS
