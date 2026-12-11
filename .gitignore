@@ -25,3 +25,6 @@ __MACOSX/
 
 # validation driver run directories (driver run --out, default bench-runs/)
 bench-runs/
+
+# Python bytecode
+__pycache__/

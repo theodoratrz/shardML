@@ -99,3 +99,49 @@ and the real script must finish the rest. Each psql run is bounded by a
 timeout, since a stalled move would otherwise hang without output.
 If it times out locally, the orphaned psql session may still be running inside
 the container; the safe reset is `bench/down.sh` then `bench/up.sh`.
+
+## Phase 4 cluster (the VM)
+
+The validation and calibration runs use the same Compose file on one x86 VM,
+with each node pinned to its own physical cores and netem between the nodes
+(`docs/phase4-validation-plan.md`, section 5 and amendment 5). From the laptop:
+
+```sh
+bench/phase4/provision.sh create       # resource group, VM, ssh from this machine's IP only
+bench/phase4/provision.sh sync         # the committed HEAD as a git bundle; mvn install on the VM
+bench/phase4/provision.sh up 0.5       # cluster.py up --rtt 0.5 on the VM
+bench/phase4/provision.sh ssh          # a shell in ~/shardML
+bench/phase4/provision.sh fetch        # the VM's bench-runs/ into bench-runs/vm/
+bench/phase4/provision.sh stop         # deallocate between sessions; start re-opens ssh
+bench/phase4/provision.sh destroy      # delete the resource group, after a confirmation
+```
+
+On the VM:
+
+```sh
+bench/phase4/cluster.py up --rtt 0.5   # a fresh pinned cluster, netem, verification
+bench/phase4/cluster.py rtt 2          # another RTT, data kept; verified again
+bench/phase4/cluster.py verify         # run.sh does this at the start of every session
+CLUSTER=phase4 ENTRY=workers CLIENTS=6 bench/calibration/run.sh
+bench/phase4/cluster.py down
+```
+
+`cluster.py plan` prints the allocation without changing anything. On a
+Standard_D32s_v5 (16 physical cores) the host keeps one core, each node gets two
+and the driver the remaining seven; on a D16s_v5, one core per node. A node's
+memory is limited with no swap, and `shared_buffers` is a quarter of it.
+
+Every `up`, `rtt` and `verify` writes an environment record,
+`bench-runs/env/<time>-rtt<RTT>.json` (cpusets, memory limits, netem and the
+tuning that reached the RTT, ping medians per pair, a coordinator → worker
+`SELECT 1`, metadata sync, kernel, Docker, `lscpu`, the Azure VM size). Any
+failed check exits 1. `run.sh` keeps that record with the session as
+`environment.json` and runs the driver under `taskset` on the driver's cores.
+
+`cluster.py up --local --mem-per-node 1` works on a laptop, to try the script:
+emulation and swap become warnings. Docker Desktop's ping varies by about ±8%
+between identical runs, so at a non-zero RTT the 10% ping check may fail there.
+Nothing measured on a laptop is a result.
+
+`python3 bench/phase4/test_cluster.py` tests the allocation, the netem script and
+the parsing without Docker.

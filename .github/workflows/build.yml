@@ -21,6 +21,13 @@ jobs:
       - name: Build and test
         run: mvn -B clean install
 
+      # The bench harness's own tests (no cluster): count checks, the Phase 4
+      # cluster's CPU allocation, netem script and parsing.
+      - name: Harness self-tests
+        run: |
+          python3 -I bench/calibration/test_counts.py
+          python3 -I bench/phase4/test_cluster.py
+
       # Regenerates the committed example output with the freshly built CLI.
       - name: Generate examples
         run: |

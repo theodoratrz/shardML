@@ -30,10 +30,16 @@
 #   KEYS=30000 WARMUP=5 DURATION=20 CLIENTS=4 bench/calibration/run.sh     a local counts-only pass
 #
 # Environment: KEYS (kv rows; ref gets KEYS/10), WARMUP, DURATION, CLIENTS, MODE (closed|open), RATE (open),
-# REPS, RTT (a label for the record; netem is P4.5), ENTRY (coordinator|workers) and TARGETS (host:port,..;
+# REPS, RTT (a label for the record on the local cluster), CLUSTER (local|phase4, below), ENTRY (coordinator|workers) and TARGETS (host:port,..;
 # default the coordinator, or for ENTRY=workers the published workers 127.0.0.1:5434..5436: mode (b), where
 # CLIENTS should be a multiple of 3 so each worker enters the same share), ONLY (a regex over "model/workload"), TRANSFER_MODE (default block_writes),
 # JOBS (loader connections), OUT (default bench-runs/calibration).
+#
+# CLUSTER=phase4: the pinned cluster of bench/phase4/cluster.py (the VM, P4.5), already up. The session starts
+# with `cluster.py verify` (pins, netem, RTT, metadata sync; a failure stops it), takes RTT from the resulting
+# environment record and keeps the record as environment.json, runs the driver pinned to the driver's cores
+# (taskset), and never calls bench/up.sh (which, without the phase 4 compose override, would recreate the nodes
+# unpinned).
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
@@ -71,6 +77,34 @@ fi
 TRANSFER_MODE=${TRANSFER_MODE:-block_writes}
 JOBS=${JOBS:-4}
 OUT=${OUT:-$ROOT/bench-runs/calibration}
+CLUSTER=${CLUSTER:-local}
+JAVA=(java)
+export COMPOSE_FILE="$BENCH/docker-compose.yml"
+if [[ $CLUSTER == phase4 ]]; then
+	ENV_JSON="$ROOT/bench-runs/env/current.json"
+	if ! python3 -I "$BENCH/phase4/cluster.py" verify; then
+		echo "calibration: the phase 4 cluster does not verify" >&2
+		exit 2
+	fi
+	read -r env_rtt DRIVER_CPUS SHARED_BUFFERS env_local < <(python3 -I -c 'import json, sys
+d = json.load(open(sys.argv[1]))
+print(format(d["rttMs"], "g"), d["driverCpus"], d["sharedBuffers"], str(d["local"]).lower())' "$ENV_JSON")
+	if [[ $RTT != none && $RTT != "$env_rtt" ]]; then
+		echo "calibration: RTT=$RTT but the cluster is at $env_rtt ms (bench/phase4/cluster.py rtt $RTT)" >&2
+		exit 2
+	fi
+	RTT=$env_rtt
+	export COMPOSE_FILE="$BENCH/docker-compose.yml:$ROOT/bench-runs/env/compose.phase4.yml" SHARED_BUFFERS
+	if command -v taskset >/dev/null; then
+		JAVA=(taskset -c "$DRIVER_CPUS" java)
+	elif [[ $env_local != true ]]; then
+		echo "calibration: taskset is needed to pin the driver (util-linux)" >&2
+		exit 2
+	fi # a laptop (cluster.py --local): the driver is not pinned, and nothing measured there is a result
+elif [[ $CLUSTER != local ]]; then
+	echo "calibration: CLUSTER must be local or phase4" >&2
+	exit 2
+fi
 
 # model|workloads
 BENCHMARKS=(
@@ -101,13 +135,13 @@ if ! python3 -I "$CAL/test_counts.py"; then
 	echo "calibration: counts.py self-test failed" >&2
 	exit 2
 fi
-if ! up_log=$("$BENCH/up.sh" 2>&1); then
+if [[ $CLUSTER == local ]] && ! up_log=$("$BENCH/up.sh" 2>&1); then
 	echo "$up_log" >&2
 	echo "calibration: bench/up.sh failed" >&2
 	exit 2
 fi
 
-compose() { docker compose -f "$BENCH/docker-compose.yml" "$@"; }
+compose() { docker compose "$@"; } # COMPOSE_FILE above
 psql_db() {
 	compose exec -T -e PGOPTIONS="-c client_min_messages=warning -c search_path=$SCHEMA" \
 		coordinator psql -U postgres -v ON_ERROR_STOP=1 -qAtX "$@"
@@ -155,10 +189,11 @@ done
 session="$OUT/$(date -u +%Y%m%dT%H%M%SZ)-keys$KEYS-rtt$RTT"
 mkdir -p "$session"
 {
-	echo "keys=$KEYS warmup=$WARMUP duration=$DURATION clients=$CLIENTS mode=$MODE rate=$RATE reps=$REPS rtt=$RTT entry=$ENTRY targets=$TARGETS"
+	echo "keys=$KEYS warmup=$WARMUP duration=$DURATION clients=$CLIENTS mode=$MODE rate=$RATE reps=$REPS rtt=$RTT entry=$ENTRY targets=$TARGETS cluster=$CLUSTER java=${JAVA[*]}"
 	echo "commit=$(git -C "$ROOT" rev-parse HEAD 2>/dev/null)"
 	compose exec -T coordinator psql -U postgres -qAtX -c "SELECT citus_version();"
 } >"$session/session.txt"
+[[ $CLUSTER == phase4 ]] && cp "$ENV_JSON" "$session/environment.json"
 
 # mode (b): Citus local execution hides the entry worker's own executions from the per-node counters
 local_execution=$(compose exec -T worker1 psql -U postgres -qAtX -c "SHOW citus.enable_local_execution;" | tr -d '[:space:]')
@@ -175,7 +210,7 @@ for entry in "${BENCHMARKS[@]}"; do
 	echo "== $model"
 	m="$work/in/$model.shardml"
 	gen="$work/gen-$model"
-	if ! java -jar "$CLI" generate "$m" -o "$gen" >"$work/gen.log" 2>&1; then
+	if ! "${JAVA[@]}" -jar "$CLI" generate "$m" -o "$gen" >"$work/gen.log" 2>&1; then
 		echo "  FAIL  shardml generate $model"; failures=$((failures + 1)); continue
 	fi
 	db=$(basename "$gen"/*-schema.sql -schema.sql)
@@ -197,7 +232,7 @@ for entry in "${BENCHMARKS[@]}"; do
 	echo "  deploy $(( $(date +%s) - start )) s"
 	# load with the first workload: every workload of a model declares the same tables and rows
 	start=$(date +%s)
-	if ! java -jar "$DRIVER" load --targets "127.0.0.1:$PORT" --schema "$SCHEMA" --jobs "$JOBS" "$work/in/${selected[0]}.workload" "$m" \
+	if ! "${JAVA[@]}" -jar "$DRIVER" load --targets "127.0.0.1:$PORT" --schema "$SCHEMA" --jobs "$JOBS" "$work/in/${selected[0]}.workload" "$m" \
 		>"$session/$model-load.log" 2>"$work/load.err"; then
 		echo "  FAIL  driver load"; grep -v SHML_0 "$work/load.err" | tail -3; failures=$((failures + 1)); continue
 	fi
@@ -211,16 +246,16 @@ for entry in "${BENCHMARKS[@]}"; do
 	done
 	for w in "${selected[@]}"; do
 		wl="$work/in/$w.workload"
-		java -jar "$DRIVER" touches --json "$wl" "$m" >"$work/touches.json" 2>/dev/null
+		"${JAVA[@]}" -jar "$DRIVER" touches --json "$wl" "$m" >"$work/touches.json" 2>/dev/null
 		for rep in $(seq 1 "$REPS"); do
 			label="$model/$w rep $rep"
 			measured_warmup=0
 			[[ $WARMUP_IN == driver ]] && measured_warmup=$WARMUP
 			if [[ $WARMUP_IN == run ]] && (( WARMUP > 0 )); then
-				java -jar "$DRIVER" run "${run_options[@]}" --warmup 0 --duration "$WARMUP" --rep "$rep" --out "$work/warmup" "$wl" "$m" \
+				"${JAVA[@]}" -jar "$DRIVER" run "${run_options[@]}" --warmup 0 --duration "$WARMUP" --rep "$rep" --out "$work/warmup" "$wl" "$m" \
 					>"$work/warmup.log" 2>&1 || { echo "  FAIL  $label: warm-up run"; tail -3 "$work/warmup.log"; failures=$((failures + 1)); continue; }
 			fi
-			if ! java -jar "$DRIVER" run "${run_options[@]}" --warmup "$measured_warmup" --duration "$DURATION" --rep "$rep" --out "$session/runs" "$wl" "$m" \
+			if ! "${JAVA[@]}" -jar "$DRIVER" run "${run_options[@]}" --warmup "$measured_warmup" --duration "$DURATION" --rep "$rep" --out "$session/runs" "$wl" "$m" \
 				>"$work/run.log" 2>"$work/run.err"; then
 				echo "  FAIL  $label: driver run"; grep -v SHML_0 "$work/run.err" | tail -3; failures=$((failures + 1)); continue
 			fi
