@@ -568,3 +568,29 @@ on counts-only harness runs on the local emulated cluster.
    the entry node per arrival** (each arrival to the next entry node in turn, or drawn uniformly), so that the
    offered entry shares are 1/n by construction, independent of node speed. That change is part of the open-loop
    redesign, not yet made; until then open-loop runs are flagged like closed-loop ones.
+
+### Amendment 5 (2026-12-11): how netem reaches the target RTT, and where it is applied
+
+**Timing.** Made with the provisioning step (P4.5), before any calibration or validation run on the VM; it rests
+only on trying the cluster script on the local emulated cluster.
+
+1. **The delay is tuned to the measured RTT, not fixed at RTT/2.** On the local cluster the Docker bridge's own
+   round trip was about 0.06 ms, and netem added about 0.19 ms of its own overhead on top of the configured delay
+   (a 0.5 ms target set as 2 x 250 us measured 0.69 ms). At the 0.1 ms point a fixed RTT/2 would miss the target by
+   more than the target itself. So the delay each way starts at (RTT - baseline) / 2, the baseline being the
+   median ping between the Citus containers with no netem. The script then measures the median ping over all
+   pairs and corrects the delay by half the error, at most four times, until the median is within 5% of the RTT.
+   Section 5.2's verification is unchanged: `ping -c 100` between every pair, median within 10% of the target.
+   The baseline, every tuning step and the final delay are recorded in the environment record of every session.
+   The model's RTT is the round trip between nodes, and this makes the measured round trip the target, the
+   bridge included.
+2. **netem is applied from a helper container in each Citus container's network namespace**
+   (`docker run --network container:<node> --cap-add NET_ADMIN`), not inside the Citus container. The qdisc
+   (prio, a netem band, u32 filters on the other Citus containers' addresses) is the one section 5.2 describes,
+   on the same interface, so its effect is the same. The Citus image is used unchanged (no `iproute2`, no
+   `NET_ADMIN`), and the driver's path, through the published ports and the bridge's gateway, stays undelayed.
+3. **Sizes fixed by the script** (5.1 leaves them open): the host keeps the first physical core; each node gets 2
+   cores (1 when the VM has fewer than 11 physical cores); the driver gets every core left (7 on a D32s_v5).
+   Memory per node is (RAM - 16 GB) / 4, at most 24 GB, with no swap; `shared_buffers` is a quarter of it
+   (6 GB on a D32s_v5), above the 1.2 GB working set of section 1.4. The VM runs no apt timers or unattended
+   upgrades.
