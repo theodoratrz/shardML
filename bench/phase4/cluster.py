@@ -64,6 +64,8 @@ PING_COUNT = 100
 PING_TOLERANCE = 0.10
 TUNE_TOLERANCE = 0.05  # the delay is tuned to half the verification's tolerance
 TUNE_ROUNDS = 4
+MAX_CONNECTIONS = 300  # bench/docker-compose.yml; plan amendment 10
+LOCAL_EXECUTION = "off"  # the same
 SELECT1_SAMPLES = 21  # the first (connection setup) is dropped
 HOST_RESERVED_GB = 16  # at most; a quarter of the RAM on smaller machines (8 GB of 32)
 MAX_MEM_PER_NODE_GB = 24
@@ -361,7 +363,13 @@ def verify(state, local):
         f["qdisc"] = helper("tc qdisc show; tc filter show dev eth0 2>/dev/null", network=ids[node]).strip().splitlines()
         f["version"] = psql(ids[node], "SELECT version()")[0]
         f["sharedBuffers"] = psql(ids[node], "SHOW shared_buffers")[0]
+        f["maxConnections"] = psql(ids[node], "SHOW max_connections")[0]
+        f["localExecution"] = psql(ids[node], "SHOW citus.enable_local_execution")[0]
         nodes[node] = f
+        check(f"{node} max_connections", f["maxConnections"] == str(MAX_CONNECTIONS),
+              f"{f['maxConnections']}, planned {MAX_CONNECTIONS} (amendment 10)")
+        check(f"{node} local execution", f["localExecution"] == LOCAL_EXECUTION,
+              f"citus.enable_local_execution = {f['localExecution']}, planned {LOCAL_EXECUTION} (amendment 10)")
         check(f"{node} cpuset", parse_cpulist(f["cpusetEffective"]) == state["alloc"][node],
               f"effective {f['cpusetEffective']}, allocated {f['cpusetAllocated']}")
         check(f"{node} memory", f["memoryMax"] == str(state["memGb"] * 1024 ** 3),
@@ -453,6 +461,19 @@ END $$;""")
     print(f"verified: RTT {rtt} ms; driver CPUs {env['driverCpus']}")
     print("  CLUSTER=phase4 ENTRY=workers CLIENTS=... bench/calibration/run.sh")
     return 0
+
+
+def verify_or_retune(state):
+    """verify; when only the ping checks fail (the RTT drifted after tuning, as right after a VM start),
+    tune once more and verify again. Any other failure stands."""
+    if verify(state, state["local"]) == 0:
+        return 0
+    failed = [c["name"] for c in json.loads((STATE_DIR / "current.json").read_text())["checks"] if not c["ok"]]
+    if not failed or not all(n.startswith("ping ") for n in failed):
+        return 1
+    print("netem: only the RTT is off; tuning once more", flush=True)
+    set_rtt(state, state["rtt"])
+    return verify(state, state["local"])
 
 
 def set_rtt(state, rtt):
@@ -573,12 +594,12 @@ def main():
                 raise Failure("bench/up.sh failed")
             STATE.write_text(json.dumps(s, indent=2) + "\n")
             set_rtt(s, args.rtt)
-            return verify(s, s["local"])
+            return verify_or_retune(s)
         if args.cmd == "rtt":
             ensure_helper()
             s = load_state()
             set_rtt(s, args.rtt)
-            return verify(s, s["local"])
+            return verify_or_retune(s)
         if args.cmd == "probe":
             ensure_helper()
             probe()

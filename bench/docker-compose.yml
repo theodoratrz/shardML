@@ -24,7 +24,14 @@ x-citus: &citus
   # zeroes the counters before the measured window and reads them after it.
   # shared_buffers: PostgreSQL's default here; on the Phase 4 VM, bench/phase4/cluster.py sizes it per node
   # (a quarter of the node's memory) so the working set stays cached (plan 1.4).
+  # max_connections 300: 129 clients (the largest saturation probe) plus Citus's own connections between the
+  # nodes; at PostgreSQL's 100 the probes failed with "too many clients" (plan amendment 10).
+  # citus.enable_local_execution off: with it on, a backend that runs multi-statement transactions on its own
+  # node's shards with prepared statements leaks memory until the kernel kills it (plan amendment 10).
+  # Set on the command line, so ALTER SYSTEM cannot change them during a run.
   command: ["postgres", "-c", "wal_level=logical", "-c", "shared_buffers=${SHARED_BUFFERS:-128MB}",
+            "-c", "max_connections=${MAX_CONNECTIONS:-300}",
+            "-c", "citus.enable_local_execution=${LOCAL_EXECUTION:-off}",
             "-c", "shared_preload_libraries=citus,pg_stat_statements",
             "-c", "pg_stat_statements.track=all", "-c", "pg_stat_statements.track_utility=off",
             "-c", "citus.stat_tenants_track=all", "-c", "citus.stat_tenants_period=86400"]

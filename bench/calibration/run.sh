@@ -22,9 +22,11 @@
 # Needs pg_stat_statements preloaded (bench/docker-compose.yml). For the runs it sets, on every node,
 # citus.enable_stat_counters = on and citus.recover_2pc_interval = -1 (2PC records stay countable), and with
 # LOCAL_EXEC=off citus.enable_local_execution = off, with ALTER SYSTEM; all are reset on exit, an abort included.
-# LOCAL_EXEC=off is for diagnostic-only runs (plan amendment 3, 1): entering through the workers (ENTRY=workers),
-# per-node touches and 2PC participation are checked only with local execution off; with it on (the default,
-# and always in performance runs) they are listed, and the totals checked.
+# Local execution is off by default and in every run since plan amendment 10 (with it on, Citus 14.2 leaks
+# backend memory on multi-statement transactions over local shards); bench/docker-compose.yml sets it on the
+# command line, which ALTER SYSTEM cannot override, so LOCAL_EXEC must match the cluster or the session stops.
+# With it off, entering through the workers (ENTRY=workers), per-node touches and 2PC participation are checked;
+# with it on (LOCAL_EXEC=on on a cluster started with LOCAL_EXECUTION=on) they are listed, and the totals checked.
 #
 #   bench/calibration/run.sh                        the plan's sizes: 1M keys, 120 s warm-up, 300 s measured
 #   KEYS=30000 WARMUP=5 DURATION=20 CLIENTS=4 bench/calibration/run.sh     a local counts-only pass
@@ -62,7 +64,7 @@ else
 	TARGETS=${TARGETS:-127.0.0.1:$PORT}
 fi
 ONLY=${ONLY:-}
-LOCAL_EXEC=${LOCAL_EXEC:-on}
+LOCAL_EXEC=${LOCAL_EXEC:-off}
 # WARMUP_IN=run (default): the warm-up is a separate driver run; WARMUP_IN=driver: the measured run's own
 # warm-up phase (its clients stop before the before snapshot; Plan-phase4 amendment 4)
 WARMUP_IN=${WARMUP_IN:-run}
@@ -199,6 +201,10 @@ mkdir -p "$session"
 
 # mode (b): Citus local execution hides the entry worker's own executions from the per-node counters
 local_execution=$(compose exec -T worker1 psql -U postgres -qAtX -c "SHOW citus.enable_local_execution;" | tr -d '[:space:]')
+if [[ $local_execution != "$LOCAL_EXEC" ]]; then
+	echo "calibration: citus.enable_local_execution is $local_execution on the cluster, LOCAL_EXEC=$LOCAL_EXEC (amendment 10)" >&2
+	exit 2
+fi
 run_options=(--mode "$MODE" --clients "$CLIENTS" --targets "$TARGETS" --entry "$ENTRY" --schema "$SCHEMA")
 [[ -n "$RATE" ]] && run_options+=(--rate "$RATE")
 failures=0
