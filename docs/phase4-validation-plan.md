@@ -668,3 +668,32 @@ states it here rather than leave the change implicit.
    subset (section 6) is at 0.5 ms and is unchanged.
 4. **The records** are the probe (`20261211T225057Z-probe.json`) and the environment records of the 0.5 and
    0.1 ms checks (`20261211T2248*`, `20261211T2321*`), kept with the calibration's results.
+
+### Amendment 9 (2026-12-12): how the calibration runs on the VM
+
+**Timing.** Before any calibration run. It rests on a smoke run on the VM (`bench-runs/smoke`, commit `ead1cde`:
+all 14 calibration workloads, 1M keys, RTT 0.5 ms, mode (b), 24 clients, 10 s + 30 s each), which exercised the
+harness and measured the driver and the loads; nothing is fitted from it and it is not a result.
+
+1. **The client steps are multiples of 3.** Section 1.2 steps N through 8, 16, 32, 64, 128; in mode (b) client i
+   enters through worker i mod 3, so N must be a multiple of 3 for equal entry shares (amendment 3). The steps
+   are **9, 18, 33, 66, 129** (the nearest multiple of 3 at or above each). The plateau rule is unchanged: the
+   smallest N whose throughput is within 3% of the maximum. Each probe is one harness run of 30 s warm-up and
+   60 s measured, per workload and RTT; the measured runs then use that workload's plateau N.
+2. **The full set** (section 1a): all 14 workloads (point read and write; scan at 4, 8, 16, 32, 64 shards; 2PC
+   1x2, 2, 1x3, 3; reference read, write, join) at every RTT (0.1, 0.5, 2 ms), closed loop, 3 repetitions of
+   120 + 300 s. Section 6's estimate of about 6 VM hours counted the 5 microbenchmarks, not their 14 workloads;
+   it becomes about **20 VM hours**: 14 x 3 x 3 x 7 min = 14.7 h measured, about 5 h of probes, and loads of
+   seconds (the smoke run: 3 to 12 s per schema). The order is 0.5 ms first (the minimum subset's RTT), then 0.1,
+   then 2 ms; each RTT is one unattended session, the VM stopped after it.
+3. **Open loop comes later.** P1's parameters are fitted from the closed-loop runs only (section 1a: slopes of
+   CPU-seconds against operations). The calibration's open-loop runs, which feed only the latency diagnostic,
+   wait for the open-loop redesign (amendment 4, point 2) and are made before any validation run.
+4. **What the smoke run showed.** The driver's CPU stayed under the 50% limit (section 2.6) in every run, at
+   most 37% mean on its 3 cores (reference read, 15,182 transactions/s); the coordinator was at 4%; the workers
+   saturated (above 0.85) in every workload but reference write, which reached 177 transactions/s with the
+   workers at 18%: Citus serializes writes to a reference table, so it is bound by that lock, not by CPU. Its
+   c_ref_write is still CPU-seconds per write; the plateau rule picks its N as for the others. Every count per
+   transaction agreed with the model.
+5. **The fitting script** implements section 1a as written and is committed before it is run on any
+   calibration data.
