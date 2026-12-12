@@ -1,0 +1,149 @@
+#!/usr/bin/env python3
+"""One calibration session on the VM at one RTT (plan section 1a, amendment 9; step P4.0c).
+
+    python3 bench/calibration/session.py --rtt 0.5
+
+Brings the pinned cluster up at the RTT (bench/phase4/cluster.py up), then for every calibration workload:
+  1. saturation probes: one harness run (bench/calibration/run.sh, CLUSTER=phase4, ENTRY=workers) per client
+     count in 9, 18, 33, 66, 129, each 30 s warm-up + 60 s measured, one repetition;
+  2. the plateau N: the smallest N whose throughput is within 3% of the largest (plan 1.2, amendment 9);
+  3. the measured runs: one harness run at that N, 3 repetitions of 120 s warm-up + 300 s measured.
+Everything goes under bench-runs/calibration/rtt<R>-<stamp>/: probes/, measured/, plan.json (the probe
+throughputs and the chosen N per workload), progress.log, and DONE (the summary) when the session ends.
+Nothing is fitted here. The cluster is left up; the VM is stopped by whoever started the session.
+"""
+import argparse
+import datetime
+import json
+import os
+import pathlib
+import re
+import subprocess
+import sys
+
+ROOT = pathlib.Path(__file__).resolve().parents[2]
+RUN = ROOT / "bench" / "calibration" / "run.sh"
+CLUSTER = ROOT / "bench" / "phase4" / "cluster.py"
+
+# model/workload, in the harness's order (run.sh BENCHMARKS)
+WORKLOADS = [
+    "point/point-read", "point/point-write",
+    "scan-4/scan", "scan-8/scan", "scan-16/scan", "scan-32/scan", "scan-64/scan",
+    "twopc/twopc-1x2", "twopc/twopc-2", "twopc/twopc-1x3", "twopc/twopc-3",
+    "reference/ref-read", "reference/ref-write", "reference/ref-join",
+]
+STEPS = (9, 18, 33, 66, 129)
+WITHIN = 0.03
+
+
+def plateau(throughputs, within=WITHIN):
+    """The smallest client count whose throughput is within `within` of the largest; None if none ran.
+
+    >>> plateau({9: 100.0, 18: 190.0, 33: 200.0, 66: 201.0, 129: 199.0})
+    33
+    >>> plateau({9: 50.0, 18: None, 33: 49.0})
+    9
+    >>> plateau({9: None})
+    """
+    ran = {n: t for n, t in throughputs.items() if t is not None}
+    if not ran:
+        return None
+    best = max(ran.values())
+    return min(n for n, t in ran.items() if t >= (1 - within) * best)
+
+
+def throughput(records):
+    """Committed transactions per second of the one run under a harness session directory."""
+    results = sorted(pathlib.Path(records).glob("runs/**/result.json"))
+    if len(results) != 1:
+        return None
+    return json.loads(results[0].read_text())["throughput"]["committedPerSecond"]
+
+
+class Session:
+    def __init__(self, rtt, base, steps, reps):
+        self.rtt, self.base, self.steps, self.reps = rtt, base, steps, reps
+        self.log_file = base / "progress.log"
+
+    def log(self, text):
+        line = f"{datetime.datetime.now(datetime.timezone.utc):%Y-%m-%dT%H:%M:%SZ} {text}"
+        print(line, flush=True)
+        with self.log_file.open("a") as f:
+            f.write(line + "\n")
+
+    def harness(self, workload, clients, reps, warmup, duration, out):
+        """One run.sh call for one workload; returns (exit code, records directory or None)."""
+        env = dict(os.environ, CLUSTER="phase4", ENTRY="workers", CLIENTS=str(clients), REPS=str(reps),
+                   WARMUP=str(warmup), DURATION=str(duration), ONLY=f"^{re.escape(workload)}$", OUT=str(out))
+        out.mkdir(parents=True, exist_ok=True)
+        with (out / "harness.log").open("a") as log:
+            log.write(f"\n### {workload} clients={clients} reps={reps} warmup={warmup} duration={duration}\n")
+            log.flush()
+            proc = subprocess.run(["bash", str(RUN)], env=env, cwd=ROOT, stdout=subprocess.PIPE,
+                                  stderr=subprocess.STDOUT, text=True)
+            log.write(proc.stdout)
+        found = re.findall(r"^records: (.+)$", proc.stdout, re.M)
+        return proc.returncode, (ROOT / found[-1] if found else None)
+
+    def run(self, workloads):
+        plan = {"rtt": self.rtt, "steps": list(self.steps), "within": WITHIN, "workloads": {}}
+        failed = []
+        for w in workloads:
+            name = w.replace("/", "-")
+            probes = {}
+            for n in self.steps:
+                code, records = self.harness(w, n, 1, 30, 60, self.base / "probes" / name)
+                tp = throughput(records) if records else None
+                probes[n] = tp
+                self.log(f"probe {w} clients {n}: " + (f"{tp:.1f} tx/s" if tp is not None else "no result")
+                         + ("" if code == 0 else f" (harness exit {code})"))
+            n = plateau(probes)
+            plan["workloads"][w] = {"probes": {str(k): v for k, v in probes.items()}, "plateau": n}
+            (self.base / "plan.json").write_text(json.dumps(plan, indent=2) + "\n")
+            if n is None:
+                self.log(f"SKIP {w}: no probe ran")
+                failed.append(w)
+                continue
+            self.log(f"plateau {w}: {n} clients")
+            code, records = self.harness(w, n, self.reps, 120, 300, self.base / "measured")
+            plan["workloads"][w]["measured"] = str(records.relative_to(ROOT)) if records else None
+            plan["workloads"][w]["harnessExit"] = code
+            (self.base / "plan.json").write_text(json.dumps(plan, indent=2) + "\n")
+            self.log(f"measured {w}: " + ("ok" if code == 0 else f"harness exit {code}"))
+            if code != 0:
+                failed.append(w)
+        return failed
+
+
+def main():
+    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    p.add_argument("--rtt", required=True, help="netem RTT in ms (0.1, 0.5 or 2)")
+    p.add_argument("--only", default="", help="regex over model/workload (a partial session)")
+    p.add_argument("--reps", type=int, default=3)
+    p.add_argument("--steps", default=",".join(map(str, STEPS)))
+    a = p.parse_args()
+    stamp = datetime.datetime.now(datetime.timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+    base = ROOT / "bench-runs" / "calibration" / f"rtt{a.rtt}-{stamp}"
+    base.mkdir(parents=True)
+    s = Session(a.rtt, base, tuple(int(x) for x in a.steps.split(",")), a.reps)
+    commit = subprocess.run(["git", "-C", str(ROOT), "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
+    s.log(f"session rtt {a.rtt} ms, commit {commit}, steps {s.steps}, reps {a.reps}")
+    up = subprocess.run([sys.executable, str(CLUSTER), "up", "--rtt", a.rtt], cwd=ROOT,
+                        stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+    (base / "cluster-up.log").write_text(up.stdout)
+    if up.returncode != 0:
+        s.log(f"cluster up failed (exit {up.returncode}); see cluster-up.log")
+        (base / "DONE").write_text("FAILED: cluster up\n")
+        return 1
+    s.log("cluster up and verified")
+    workloads = [w for w in WORKLOADS if re.search(a.only, w)]
+    failed = s.run(workloads)
+    summary = f"{len(workloads) - len(failed)} of {len(workloads)} workloads ok" + (
+        f"; failed: {', '.join(failed)}" if failed else "")
+    s.log("session done: " + summary)
+    (base / "DONE").write_text(summary + "\n")
+    return 0 if not failed else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())
