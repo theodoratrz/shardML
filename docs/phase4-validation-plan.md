@@ -697,3 +697,40 @@ harness and measured the driver and the loads; nothing is fitted from it and it 
    transaction agreed with the model.
 5. **The fitting script** implements section 1a as written and is committed before it is run on any
    calibration data.
+
+### Amendment 10 (2026-12-12): local execution off and 300 connections, in every run; the first 0.5 ms session is void
+
+**Timing.** Before any fit and before any validation run. It rests on the first calibration session at 0.5 ms
+(2026-12-12, `bench-runs/calibration/rtt0.5-20261212T001222Z`, commit `fc7d086`) and on diagnostics that followed
+it; nothing has been fitted, and that session's measurements are not used (point 4).
+
+1. **Citus 14.2 leaks memory under local execution.** In the session, twopc-1x2 and twopc-1x3 (every write on
+   worker1, the clients entering through the workers) lost 600 to 800 transactions per run to connection errors:
+   the kernel's OOM killer killed a worker1 backend 9 times (`Memory cgroup out of memory`, the backend at about
+   1.7 GB of anonymous memory against the node's 5 GB). A two-minute test on the VM (twopc-1x2, 9 clients)
+   measured the largest driver backend on worker1: with `citus.enable_local_execution = on`, 6, 406, 872 and
+   1,301 MB at 40, 80, 120 and 160 s; with it off, 11 MB throughout. The validation workloads (banking, TPC-C) run
+   multi-statement transactions over the entry worker's own shards too, so they would meet the same leak.
+   A standalone reproduction (one Citus 14.2 node holding its own shards, pgbench, two-update transactions;
+   kept outside this repository) shows it needs both local execution and server-side prepared statements:
+   with both, a backend reached 1.7 GB in 20 s and was killed; with either off, it stayed at 15 to 16 MB. The
+   driver meets it because pgjdbc switches to server-side prepared statements after five executions.
+2. **Local execution is off in every calibration and validation run**, set on every node's command line
+   (`bench/docker-compose.yml`), checked by `cluster.py verify` and by the harness. Amendment 3, point 1's rule
+   that it stays on in performance runs is withdrawn. Consequences: an entry worker reaches its own shards
+   over a connection to itself (more CPU per local statement; the calibration measures it, in c_read, c_write
+   and c_plan, under the same setting as validation); and in mode (b) the per-node touch and 2PC counts become
+   observable, so they are checked, not only listed.
+3. **max_connections is 300 on every node** (it was PostgreSQL's 100). The 129-client probes failed with "too many
+   clients already", and in scan-64's measured runs the CPU sampler could not connect to the workers; 300 covers
+   129 clients plus Citus's connections between the nodes. Citus's shared connection pool limit follows
+   max_connections, so this also changes how many connections a multi-shard scan may open under load (the probes
+   showed scan throughput falling steeply past its peak, e.g. scan-8 1,364 tx/s at 18 clients, 366 at 33).
+4. **The 0.5 ms session is void and is repeated** in full under these settings: its 11 clean workloads ran with
+   local execution on and 100 connections, which no longer match the validation runs. Its records are kept as
+   the evidence for this amendment, not as calibration data. The repeat adds about 8 VM hours (amendment 9: about
+   28 in all).
+5. **netem is retuned once if verification fails only on the RTT.** After a VM restart the tuning settled at 185 us
+   each way and the RTT then drifted to 0.44 ms; verification failed and the harness refused to run, as it
+   should. `cluster.py up` and `rtt` now retune once when the ping checks are the only failures; any other
+   failure, or a second one, still stops the session.
