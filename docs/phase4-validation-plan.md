@@ -734,3 +734,110 @@ it; nothing has been fitted, and that session's measurements are not used (point
    each way and the RTT then drifted to 0.44 ms; verification failed and the harness refused to run, as it
    should. `cluster.py up` and `rtt` now retune once when the ping checks are the only failures; any other
    failure, or a second one, still stops the session.
+
+### Amendment 11 (2026-12-18): local execution on and unnamed statements in every run; the 0.5 ms session is redone
+
+**Timing.** Before any fit and before any validation run. **No validation data has been seen**: no P4.3-and-later
+validation run has been made. It rests only on calibration data: the repeat 0.5 ms session (2026-12-12,
+`bench-runs/calibration/rtt0.5-20261212T160902Z`, commit `6c22b29`, local execution off, prepared statements), the
+void first session (amendment 10, local execution on), and tests on the local emulated cluster and a single Docker
+node (counts and memory only; no emulated timing is used). Nothing was foreseen: the failure in point 1 was
+observed in the session, and every change below follows from it.
+
+**The chain.** Amendment 3, point 1 kept local execution on in performance runs and off in diagnostic count
+runs. Amendment 10, point 2 withdrew that and set it off in every run, to avoid a Citus 14.2 memory leak. This
+amendment reverses amendment 10, point 2: amendment 3, point 1 applies again, with its threat to validity and its
+P4.0c test (point 6), and the leak is avoided another way (point 3). Amendment 10's other points stand
+(`max_connections` 300, the netem retune, the first session void).
+
+1. **ref-read failed its count check in the repeat session, in all 5 probes and the measured run.** With local
+   execution off, every standalone reference read went to the coordinator's copy: in the 5 probes (9 to 129
+   clients) and the 3 measured runs (33 clients), the workers recorded 0 reads and the coordinator all of them
+   (950,275, 954,820 and 948,841 in the measured runs). The model places them 1/3 on each worker. The coordinator
+   ran at 1.0 of its core and the workers at 0.4; throughput was 2,650 to 3,395 transactions/s in the probes and
+   3,163 to 3,183 in the measured runs. In the void first session, with local execution on, ref-read reached
+   14,428 to 15,186 transactions/s in its probes and its count check passed: each worker executed exactly the
+   reference reads that entered through it (equal to the driver's per-target statement count in all 8 runs).
+   The 13 other workloads passed.
+2. **Cause, and why a ref-read-only exception would not do.** Without local execution Citus runs a standalone
+   reference read on the coordinator in mode (b) too, not on the entry worker's own copy. Section 2.6 chose mode
+   (b) because the entry worker reads its own copy (the model's 1/n), and section 7.2 notes that TPC-C's item
+   reads (new_order, 45% of transactions x 10 reads) depend on it. With local execution off, validation would
+   send those reads to the coordinator, a bottleneck the model does not have; local execution on for ref-read
+   alone would calibrate c_ref_read on local reads that validation would never make.
+3. **The leak needs server-side prepared statements, and unnamed statements avoid it.** Amendment 10 found that
+   the leak needs both local execution and server-side prepared statements. pgjdbc with `prepareThreshold=0`
+   sends every statement as an unnamed statement (the extended protocol, parameters bound, nothing kept on the
+   server). On a single Citus 14.2 node (the reproduction of amendment 10; amd64 emulated; 4 clients, two-update
+   transactions on local shards, local execution on), the largest backend stayed at 19 to 20 MB over 40 s with
+   unnamed statements, and grew from 114 to 195 MB in 30 s with prepared statements (pgbench `-M extended` and
+   `-M prepared`). Point 9 tests this on the VM before any run uses it.
+4. **The rule: local execution on (Citus's default) and unnamed statements (`prepareThreshold=0`), in every
+   calibration and validation run, diagnostic runs included**, except that diagnostic runs set local execution
+   off (point 7). Local execution is no longer set on the nodes' command line; `cluster.py verify` checks that
+   it is on, a diagnostic run sets it off for its duration with `ALTER SYSTEM` and resets it after (as before
+   amendment 10), and every run records the setting of every node in its manifest and stops if it differs from
+   the run's plan. The driver's `prepareThreshold` is recorded in every manifest.
+5. **A deviation from the driver specification (section 2.6: pgjdbc, prepared statements).** With unnamed
+   statements, every execution is parsed and planned again, by PostgreSQL and by Citus (the router planner, and
+   the deparsed shard query); with prepared statements part of that is cached after the fifth execution. So the
+   per-statement CPU on the entry node is higher, and it is fitted into c_plan. Calibration and validation use
+   the same protocol, so c_plan is fitted under the conditions it predicts. **Limit**: absolute capacities are
+   lower than an application with prepared statements would reach, and c_plan weighs more against the touch
+   costs than it would there; it is reported with P1's results.
+6. **Amendment 3's threat applies again.** With local execution on, a touch on the entry worker's own shard runs
+   without a connection and may cost less CPU than a remote touch, so a per-touch cost fitted on one mix of local
+   and remote touches may misprice another. As amendment 3, point 1 requires, P4.0c reports the difference: the
+   CPU-seconds per transaction of each workload's diagnostic run (point 7, local execution off) against its
+   measured runs at the same client count. It is reported, never fitted (section 4.3).
+7. **Which run checks which counts.** Entering through the workers with local execution on, an execution on the
+   entry worker's own shard appears neither in `pg_stat_statements` nor in `pg_dist_transaction` (amendment 2).
+   So, per workload:
+
+   | workload | probes and measured runs (local execution on) | diagnostic run (local execution off) |
+   |---|---|---|
+   | point-read, point-write | totals checked; per-node listed | per-node touches checked |
+   | scan-4, -8, -16, -32, -64 | totals checked; per-node listed | per-node touches checked |
+   | twopc-1x2, -2, -1x3, -3 | totals checked; per-node listed | per-node touches and 2PC participation checked |
+   | ref-write, ref-join | totals checked; per-node listed | per-node touches checked |
+   | ref-read | totals checked; **per-node reads checked** | none (with it off, Citus reads on the coordinator: point 1) |
+
+   "Totals" are the single- and multi-shard statements and the 2PC transactions. ref-read's per-node check in
+   the on runs compares each worker's reads with the reference reads the driver sent through that worker, up
+   to one per client (C k, k = 1): a local reference read is counted, as point 1 found. The model's 1/n is
+   compared through the entry shares (amendment 3, point 2). **The diagnostic run**: per workload and session,
+   one run at the workload's plateau N, 30 s warm-up and 60 s measured, local execution off on every node,
+   unnamed statements. Its counts are checked; its throughput and CPU are not fitted.
+8. **Connection churn, and the client caps for validation.** Past their peak the scan workloads lost most of
+   their throughput (scan-4: 1,638 transactions/s at 18 clients, 557 at 33; scan-8: 1,169 at 9, 298 at 18), and
+   the bottleneck worker's CPU per transaction rose (scan-4, worker1: 0.61 to 1.8 ms; scan-8, worker2: 0.83 to
+   3.4 ms; scan-32: 2.3 to 9.6 ms), with that worker at 0.97 to 1.0 of its core before and after the peak.
+   Citus runs at its defaults (`citus.max_cached_conns_per_worker` 1, `citus.max_adaptive_executor_pool_size` 16,
+   `citus.executor_slow_start_interval` 10 ms, the shared pool at `max_connections`): a multi-shard query opens
+   another connection per worker each 10 ms its tasks wait, and closes all but one after the transaction. On the
+   local emulated cluster (connection counts only), scan-8 opened 0.6, 1.1 and 1.7 new sessions per transaction
+   on each worker at 9, 18 and 33 clients; no pool limit was reached (at most about 60 backends per worker, of
+   300). So once a worker saturates, queries slow down, open more connections, and cost more CPU each.
+   Single-shard workloads did not collapse (point-read: 4,146 at 18 clients, 3,195 at 129). **Caps**: a validation
+   workload with multi-shard statements runs at most 9 clients (3 per entry worker), or at most 18 when none of
+   its multi-shard statements touches more than 4 shards (as scan-4); no workload runs past its own probed
+   plateau. If the redone probes (point 10) show an earlier knee, the lower cap applies; a higher one needs an
+   amendment. **Limit**: connection churn at Citus's default settings is stated as a limit of the results; no
+   Citus setting is tuned now.
+9. **The leak gate, on the VM, before any run under the rule.** Cluster at 0.5 ms, mode (b), local execution on
+   on every node. Gate runs, unnamed statements: twopc-1x2 at 9 clients and twopc-1x3 at 18 (their plateaus in
+   the repeat session), each a 30 s warm-up and **600 s measured**. Every 10 s, the private memory (RssAnon) of
+   every driver backend on every node is sampled. **Each gate run passes when all four hold**: (a) no driver
+   backend's RssAnon exceeds **64 MB** in any sample; (b) the largest backend's RssAnon grows by at most
+   **8 MB** from the sample at 120 s to the last (the leak grew by about 11 MB/s: over 6 GB in that span);
+   (c) no OOM kill on any node (`oom_kill` in each node's cgroup `memory.events` unchanged); (d) the driver
+   records no connection error and no failed transaction. **Controls**, after both gate runs, so that an OOM kill
+   in a control cannot affect them: the same two workloads and client counts with prepared statements
+   (`prepareThreshold=5`), local execution on, 30 s warm-up and 180 s measured. Each control must show the leak
+   (a driver backend above **256 MB**, or an OOM kill); a control that does not makes the gate inconclusive,
+   which counts as a failure. If either gate run fails, or the gate is inconclusive, the sessions do not start.
+10. **The sessions.** The 0.5 ms session is redone under the rule, then 0.1 and 2 ms (amendment 9's order), each
+    with its diagnostic runs (point 7). The repeat 0.5 ms session (`rtt0.5-20261212T160902Z`), its failed
+    ref-read included, is kept and labelled **superseded** (local execution off, prepared statements), as is
+    the void first session (`rtt0.5-20261212T001222Z`); neither is calibration data. About 9 VM hours per session
+    (amendment 9's 7, the 14 diagnostic runs, and loads), about 0.5 h for the gate.
