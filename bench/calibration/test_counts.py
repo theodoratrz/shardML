@@ -44,15 +44,37 @@ MANIFEST = {"emulated": True, "counters": {"before": snapshot(0), "after": snaps
 RESULT = {"throughput": {"committed": 1000, "committedAfterRetry": 0, "failed": 0}, "measuredSeconds": 10}
 
 
-def run(manifest, d):
-    for name, value in (("manifest.json", manifest), ("result.json", RESULT), ("touches.json", TOUCHES)):
+# mode (b), local execution on, standalone reference reads (plan amendment 11): 1000 reads, 600 through worker1
+REF_TOUCHES = copy.deepcopy(TOUCHES)
+REF_TOUCHES["touches"]["unrouted_read"] = {"w1": 0.0, "w2": 0.0}
+REF_TOUCHES["touches"]["reference_read"] = {"w1": 0.5, "w2": 0.5}
+REF_TOUCHES["statements"] = dict(TOUCHES["statements"], unrouted_read=0.0, reference_read=1.0)
+
+
+def ref_snapshot(w1, w2, single):
+    return {"nodes": {"coordinator:5432": node(0, 0, 0), "worker1:5432": node(w1, single // 2, 0),
+                      "worker2:5432": node(w2, single - single // 2, 0)},
+            "twoPhase": {"transactions": 0, "byParticipant": {}}, "errors": [], "underLoad": False}
+
+
+REF_MANIFEST = {"emulated": True, "counters": {"before": ref_snapshot(0, 0, 0), "after": ref_snapshot(600, 400, 1000)},
+                "cluster": {"errors": []}, "clusterCpu": {"errors": []},
+                "entryShares": {"targets": [{"target": "127.0.0.1:5434", "statements": 600},
+                                            {"target": "127.0.0.1:5435", "statements": 400}],
+                                "uniform": False, "maxShareDeviation": 0.1}}
+REF_ARGS = ["--entry", "workers", "--local-execution", "on",
+            "--target-nodes", "127.0.0.1:5434=worker1:5432,127.0.0.1:5435=worker2:5432"]
+
+
+def run(manifest, d, touches=None, args=("--entry", "coordinator")):
+    for name, value in (("manifest.json", manifest), ("result.json", RESULT), ("touches.json", touches or TOUCHES)):
         with open(os.path.join(d, name), "w") as f:
             json.dump(value, f)
     with open(os.path.join(d, "m.shardml"), "w") as f:
         f.write(MODEL)
     return subprocess.run([sys.executable, "-I", os.path.join(HERE, "counts.py"), "--manifest", os.path.join(d, "manifest.json"),
                            "--result", os.path.join(d, "result.json"), "--touches", os.path.join(d, "touches.json"),
-                           "--model", os.path.join(d, "m.shardml"), "--entry", "coordinator", "--clients", "4", "--label", "self-test"],
+                           "--model", os.path.join(d, "m.shardml"), *args, "--clients", "4", "--label", "self-test"],
                           capture_output=True, text=True)
 
 
@@ -74,10 +96,18 @@ def main():
         r = run(m, d)
         if r.returncode != 1 or "DIFFERS" not in r.stdout:
             failures.append("a run whose count differs did not fail:\n" + r.stdout + r.stderr)
+        r = run(REF_MANIFEST, d, REF_TOUCHES, REF_ARGS)
+        if r.returncode != 0:
+            failures.append("reference reads matching their entry workers failed:\n" + r.stdout + r.stderr)
+        m = copy.deepcopy(REF_MANIFEST)
+        m["counters"]["after"] = ref_snapshot(500, 500, 1000)  # reads not where they entered
+        r = run(m, d, REF_TOUCHES, REF_ARGS)
+        if r.returncode != 1 or "DIFFERS" not in r.stdout:
+            failures.append("reference reads away from their entry workers did not fail:\n" + r.stdout + r.stderr)
     if failures:
         print("counts.py self-test FAILED:\n" + "\n".join(failures))
         return 1
-    print("counts.py self-test: ok (a matching run passes; a counter error or a differing count fails it)")
+    print("counts.py self-test: ok (a matching run passes; a counter error or a differing count fails it; reference reads are checked against their entry workers)")
     return 0
 
 

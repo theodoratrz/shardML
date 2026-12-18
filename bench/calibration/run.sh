@@ -22,11 +22,12 @@
 # Needs pg_stat_statements preloaded (bench/docker-compose.yml). For the runs it sets, on every node,
 # citus.enable_stat_counters = on and citus.recover_2pc_interval = -1 (2PC records stay countable), and with
 # LOCAL_EXEC=off citus.enable_local_execution = off, with ALTER SYSTEM; all are reset on exit, an abort included.
-# Local execution is off by default and in every run since plan amendment 10 (with it on, Citus 14.2 leaks
-# backend memory on multi-statement transactions over local shards); bench/docker-compose.yml sets it on the
-# command line, which ALTER SYSTEM cannot override, so LOCAL_EXEC must match the cluster or the session stops.
-# With it off, entering through the workers (ENTRY=workers), per-node touches and 2PC participation are checked;
-# with it on (LOCAL_EXEC=on on a cluster started with LOCAL_EXECUTION=on) they are listed, and the totals checked.
+# Plan amendment 11: local execution is on (Citus's default) in every run but the diagnostic ones (LOCAL_EXEC=off),
+# and the driver sends unnamed statements (PREPARE_THRESHOLD=0, pgjdbc prepareThreshold): Citus 14.2 leaks backend
+# memory under local execution with server-side prepared statements (amendment 10). The setting read back from
+# worker1 must match LOCAL_EXEC or the session stops. Entering through the workers (ENTRY=workers): with it off,
+# per-node touches and 2PC participation are checked; with it on they are listed and the totals checked, except
+# a workload of standalone reference reads, whose reads per worker are checked against what entered through it.
 #
 #   bench/calibration/run.sh                        the plan's sizes: 1M keys, 120 s warm-up, 300 s measured
 #   KEYS=30000 WARMUP=5 DURATION=20 CLIENTS=4 bench/calibration/run.sh     a local counts-only pass
@@ -64,7 +65,8 @@ else
 	TARGETS=${TARGETS:-127.0.0.1:$PORT}
 fi
 ONLY=${ONLY:-}
-LOCAL_EXEC=${LOCAL_EXEC:-off}
+LOCAL_EXEC=${LOCAL_EXEC:-on}
+PREPARE_THRESHOLD=${PREPARE_THRESHOLD:-0}
 # WARMUP_IN=run (default): the warm-up is a separate driver run; WARMUP_IN=driver: the measured run's own
 # warm-up phase (its clients stop before the before snapshot; Plan-phase4 amendment 4)
 WARMUP_IN=${WARMUP_IN:-run}
@@ -74,6 +76,10 @@ if [[ $WARMUP_IN != run && $WARMUP_IN != driver ]]; then
 fi
 if [[ $LOCAL_EXEC != on && $LOCAL_EXEC != off ]]; then
 	echo "calibration: LOCAL_EXEC must be on or off" >&2
+	exit 2
+fi
+if ! [[ $PREPARE_THRESHOLD =~ ^[0-9]+$ ]]; then
+	echo "calibration: PREPARE_THRESHOLD must be a whole number (0: unnamed statements, plan amendment 11)" >&2
 	exit 2
 fi
 TRANSFER_MODE=${TRANSFER_MODE:-block_writes}
@@ -193,7 +199,7 @@ done
 session="$OUT/$(date -u +%Y%m%dT%H%M%SZ)-keys$KEYS-rtt$RTT"
 mkdir -p "$session"
 {
-	echo "keys=$KEYS warmup=$WARMUP duration=$DURATION clients=$CLIENTS mode=$MODE rate=$RATE reps=$REPS rtt=$RTT entry=$ENTRY targets=$TARGETS cluster=$CLUSTER java=${JAVA[*]}"
+	echo "keys=$KEYS warmup=$WARMUP duration=$DURATION clients=$CLIENTS mode=$MODE rate=$RATE reps=$REPS rtt=$RTT entry=$ENTRY targets=$TARGETS cluster=$CLUSTER local_exec=$LOCAL_EXEC prepare_threshold=$PREPARE_THRESHOLD java=${JAVA[*]}"
 	echo "commit=$(git -C "$ROOT" rev-parse HEAD 2>/dev/null)"
 	compose exec -T coordinator psql -U postgres -qAtX -c "SELECT citus_version();"
 } >"$session/session.txt"
@@ -202,10 +208,16 @@ mkdir -p "$session"
 # mode (b): Citus local execution hides the entry worker's own executions from the per-node counters
 local_execution=$(compose exec -T worker1 psql -U postgres -qAtX -c "SHOW citus.enable_local_execution;" | tr -d '[:space:]')
 if [[ $local_execution != "$LOCAL_EXEC" ]]; then
-	echo "calibration: citus.enable_local_execution is $local_execution on the cluster, LOCAL_EXEC=$LOCAL_EXEC (amendment 10)" >&2
+	echo "calibration: citus.enable_local_execution is $local_execution on the cluster, LOCAL_EXEC=$LOCAL_EXEC (amendment 11)" >&2
 	exit 2
 fi
-run_options=(--mode "$MODE" --clients "$CLIENTS" --targets "$TARGETS" --entry "$ENTRY" --schema "$SCHEMA")
+run_options=(--mode "$MODE" --clients "$CLIENTS" --targets "$TARGETS" --entry "$ENTRY" --schema "$SCHEMA" --prepare-threshold "$PREPARE_THRESHOLD")
+# the node behind each target (mode b: the published worker ports, in order), for counts.py's reference-read check
+target_nodes=""
+if [[ $ENTRY == workers ]]; then
+	IFS=',' read -r -a target_list <<<"$TARGETS"
+	for i in "${!target_list[@]}"; do target_nodes+="${target_nodes:+,}${target_list[$i]}=worker$((i + 1)):5432"; done
+fi
 [[ -n "$RATE" ]] && run_options+=(--rate "$RATE")
 failures=0
 for entry in "${BENCHMARKS[@]}"; do
@@ -272,7 +284,7 @@ for entry in "${BENCHMARKS[@]}"; do
 			cp "$work/touches.json" "$dir/model-touches.json"
 			if ! python3 "$CAL/counts.py" --manifest "$dir/manifest.json" --result "$dir/result.json" \
 				--touches "$work/touches.json" --model "$m" --entry "$ENTRY" --clients "$CLIENTS" --label "$label" \
-				--local-execution "$local_execution" \
+				--local-execution "$local_execution" ${target_nodes:+--target-nodes "$target_nodes"} \
 				--json-out "$dir/counts.json"; then
 				failures=$((failures + 1))
 			fi

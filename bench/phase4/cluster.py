@@ -65,7 +65,7 @@ PING_TOLERANCE = 0.10
 TUNE_TOLERANCE = 0.05  # the delay is tuned to half the verification's tolerance
 TUNE_ROUNDS = 4
 MAX_CONNECTIONS = 300  # bench/docker-compose.yml; plan amendment 10
-LOCAL_EXECUTION = "off"  # the same
+LOCAL_EXECUTION = "on"  # Citus's default, not set by bench/docker-compose.yml; plan amendment 11
 SELECT1_SAMPLES = 21  # the first (connection setup) is dropped
 HOST_RESERVED_GB = 16  # at most; a quarter of the RAM on smaller machines (8 GB of 32)
 MAX_MEM_PER_NODE_GB = 24
@@ -369,7 +369,7 @@ def verify(state, local):
         check(f"{node} max_connections", f["maxConnections"] == str(MAX_CONNECTIONS),
               f"{f['maxConnections']}, planned {MAX_CONNECTIONS} (amendment 10)")
         check(f"{node} local execution", f["localExecution"] == LOCAL_EXECUTION,
-              f"citus.enable_local_execution = {f['localExecution']}, planned {LOCAL_EXECUTION} (amendment 10)")
+              f"citus.enable_local_execution = {f['localExecution']}, planned {LOCAL_EXECUTION} (amendment 11)")
         check(f"{node} cpuset", parse_cpulist(f["cpusetEffective"]) == state["alloc"][node],
               f"effective {f['cpusetEffective']}, allocated {f['cpusetAllocated']}")
         check(f"{node} memory", f["memoryMax"] == str(state["memGb"] * 1024 ** 3),

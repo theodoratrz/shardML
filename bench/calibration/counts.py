@@ -37,6 +37,12 @@ per-node touches and the per-node 2PC participation undercount it (about one rou
 totals (statements, 2PC transactions) are exact, and are checked. With citus.enable_local_execution = off the
 per-node counts match too (amendment 2), but that changes what is measured, so it is never set for a run.
 
+Checked even so, mode (b) with local execution on: a workload made only of standalone reference reads. Citus
+runs each one on the entry worker's own copy, and that local read does appear in pg_stat_statements (plan
+amendment 11, point 1), so each worker's reads are checked against the reference reads the driver sent through
+it (the manifest's entry shares, mapped to nodes by --target-nodes), within C k. The model's 1/n is compared
+through the entry shares (amendment 3, point 2).
+
 Known difference, not a failure: through the coordinator (mode a) Citus runs a standalone reference read on
 the coordinator's own copy (the routing check), where the model spreads it 1/n over the workers; then
 reference reads are compared as a total over every node, the coordinator included.
@@ -104,6 +110,8 @@ def main():
     p.add_argument("--clients", required=True, type=int)
     p.add_argument("--local-execution", default="on", choices=["on", "off"],
                    help="citus.enable_local_execution on the workers (mode b: per-node counts are checked only when off)")
+    p.add_argument("--target-nodes", default="",
+                   help="target=host:port,... : the node behind each driver target (mode b), for the reference-read check")
     p.add_argument("--label", required=True)
     p.add_argument("--json-out")
     a = p.parse_args()
@@ -163,6 +171,16 @@ def main():
             check(what, m, k, v, measured)
 
     mode_a_ref = a.entry == "coordinator" and sum(kinds["reference_read"].values()) > 0
+    # mode (b), local execution on, standalone reference reads only: reads per worker = reads entered through it
+    only_ref_reads = statements["reference_read"] > 0 and all(
+        statements[k] == 0 for k in statements if k != "reference_read") and all(
+        v == 0 for k in kinds if k != "reference_read" for v in kinds[k].values())
+    target_node = dict(pair.split("=", 1) for pair in a.target_nodes.split(",") if "=" in pair)
+    sent = {}
+    for t in manifest.get("entryShares", {}).get("targets", []):
+        if t["target"] in target_node:
+            sent[target_node[t["target"]]] = sent.get(target_node[t["target"]], 0) + t["statements"]
+    ref_entry_check = per_node_blind and only_ref_reads and bool(sent)
     for side in ("read", "write"):
         group = [k for k in kinds if k.endswith("_" + side)]
         per_txn = sum(sum(kinds[k].values()) for k in group)  # k: a transaction's touches of this side
@@ -176,6 +194,15 @@ def main():
                 continue
             m = sum(kinds[k][n] for k in group)
             mr = sum(kinds[k][n] for k in random_kinds)
+            if side == "read" and ref_entry_check:
+                r_ref = sum(kinds["reference_read"].values()) / statements["reference_read"]
+                measured = touched.get((host, side), 0)
+                expected = sent.get(host, 0) * r_ref
+                checks.append({"check": "%s touches on %s" % (side, n), "expected": round(expected, 3),
+                               "allowed": round(C * r_ref, 3), "measured": measured,
+                               "ok": abs(measured - expected) <= C * r_ref,
+                               "note": "reference reads entered through %s (local execution on); model 1/n: %.1f" % (host, N * m)})
+                continue
             per_node("%s touches on %s" % (side, n), m, per_txn, r * mr - mr * mr, touched.get((host, side), 0))
         if side == "read" and mode_a_ref:
             total = sum(v for (h, sd), v in touched.items() if sd == "read")

@@ -7,9 +7,13 @@ Brings the pinned cluster up at the RTT (bench/phase4/cluster.py up), then for e
   1. saturation probes: one harness run (bench/calibration/run.sh, CLUSTER=phase4, ENTRY=workers) per client
      count in 9, 18, 33, 66, 129, each 30 s warm-up + 60 s measured, one repetition;
   2. the plateau N: the smallest N whose throughput is within 3% of the largest (plan 1.2, amendment 9);
-  3. the measured runs: one harness run at that N, 3 repetitions of 120 s warm-up + 300 s measured.
-Everything goes under bench-runs/calibration/rtt<R>-<stamp>/: probes/, measured/, plan.json (the probe
-throughputs and the chosen N per workload), progress.log, and DONE (the summary) when the session ends.
+  3. the measured runs: one harness run at that N, 3 repetitions of 120 s warm-up + 300 s measured;
+  4. the diagnostic run (plan amendment 11, point 7): one harness run at that N, 30 s warm-up + 60 s measured,
+     with local execution off on every node, where the per-node counts are checked; none for ref-read.
+Every run has local execution on (Citus's default) but the diagnostic ones, and unnamed statements
+(run.sh's PREPARE_THRESHOLD=0), per amendment 11.
+Everything goes under bench-runs/calibration/rtt<R>-<stamp>/: probes/, measured/, diagnostic/, plan.json (the
+probe throughputs and the chosen N per workload), progress.log, and DONE (the summary) when the session ends.
 Nothing is fitted here. The cluster is left up; the VM is stopped by whoever started the session.
 """
 import argparse
@@ -32,6 +36,8 @@ WORKLOADS = [
     "twopc/twopc-1x2", "twopc/twopc-2", "twopc/twopc-1x3", "twopc/twopc-3",
     "reference/ref-read", "reference/ref-write", "reference/ref-join",
 ]
+# no diagnostic run: with local execution off Citus reads a reference table on the coordinator (amendment 11)
+NO_DIAGNOSTIC = {"reference/ref-read"}
 STEPS = (9, 18, 33, 66, 129)
 WITHIN = 0.03
 
@@ -71,13 +77,15 @@ class Session:
         with self.log_file.open("a") as f:
             f.write(line + "\n")
 
-    def harness(self, workload, clients, reps, warmup, duration, out):
+    def harness(self, workload, clients, reps, warmup, duration, out, local_exec="on"):
         """One run.sh call for one workload; returns (exit code, records directory or None)."""
         env = dict(os.environ, CLUSTER="phase4", ENTRY="workers", CLIENTS=str(clients), REPS=str(reps),
-                   WARMUP=str(warmup), DURATION=str(duration), ONLY=f"^{re.escape(workload)}$", OUT=str(out))
+                   WARMUP=str(warmup), DURATION=str(duration), ONLY=f"^{re.escape(workload)}$", OUT=str(out),
+                   LOCAL_EXEC=local_exec, PREPARE_THRESHOLD="0")
         out.mkdir(parents=True, exist_ok=True)
         with (out / "harness.log").open("a") as log:
-            log.write(f"\n### {workload} clients={clients} reps={reps} warmup={warmup} duration={duration}\n")
+            log.write(f"\n### {workload} clients={clients} reps={reps} warmup={warmup} duration={duration}"
+                      f" local_exec={local_exec} prepare_threshold=0\n")
             log.flush()
             proc = subprocess.run(["bash", str(RUN)], env=env, cwd=ROOT, stdout=subprocess.PIPE,
                                   stderr=subprocess.STDOUT, text=True)
@@ -86,7 +94,8 @@ class Session:
         return proc.returncode, (ROOT / found[-1] if found else None)
 
     def run(self, workloads):
-        plan = {"rtt": self.rtt, "steps": list(self.steps), "within": WITHIN, "workloads": {}}
+        plan = {"rtt": self.rtt, "steps": list(self.steps), "within": WITHIN, "localExecution": "on",
+                "diagnosticLocalExecution": "off", "prepareThreshold": 0, "workloads": {}}
         failed = []
         for w in workloads:
             name = w.replace("/", "-")
@@ -110,6 +119,13 @@ class Session:
             plan["workloads"][w]["harnessExit"] = code
             (self.base / "plan.json").write_text(json.dumps(plan, indent=2) + "\n")
             self.log(f"measured {w}: " + ("ok" if code == 0 else f"harness exit {code}"))
+            if w not in NO_DIAGNOSTIC:
+                dcode, drecords = self.harness(w, n, 1, 30, 60, self.base / "diagnostic", local_exec="off")
+                plan["workloads"][w]["diagnostic"] = str(drecords.relative_to(ROOT)) if drecords else None
+                plan["workloads"][w]["diagnosticExit"] = dcode
+                (self.base / "plan.json").write_text(json.dumps(plan, indent=2) + "\n")
+                self.log(f"diagnostic {w} (local execution off): " + ("ok" if dcode == 0 else f"harness exit {dcode}"))
+                code = code or dcode
             if code != 0:
                 failed.append(w)
         return failed

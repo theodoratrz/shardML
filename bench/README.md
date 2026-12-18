@@ -135,15 +135,29 @@ physical cores the host keeps one, each node gets one and the driver the other
 three. A node's memory is limited (5 GB on 32 GB) with no swap, and
 `shared_buffers` is a quarter of it.
 
-Every node runs with `citus.enable_local_execution = off` and
-`max_connections = 300`, set on the command line in `docker-compose.yml` and
-checked by `verify`. With local execution on, Citus 14.2 leaks backend memory on
-multi-statement transactions that use prepared statements, until the kernel
-kills the backend. 300 connections leave room for 129 clients plus Citus's own
-connections between nodes. If `up` or `rtt` fails only on the ping checks, as can
+Every node runs with `max_connections = 300`, set on the command line in
+`docker-compose.yml` and checked by `verify`: room for 129 clients plus Citus's
+own connections between nodes. Local execution is left at Citus's default (on),
+also checked by `verify`. With it on, Citus 14.2 leaks backend memory when a
+client uses server-side prepared statements, until the kernel kills the backend,
+so the driver sends unnamed statements (`run.sh`'s `PREPARE_THRESHOLD=0`, pgjdbc's
+`prepareThreshold`). If `up` or `rtt` fails only on the ping checks, as can
 happen right after a VM start, the script tunes netem once more before giving up.
 
-A calibration session runs one RTT level unattended (about 8 hours):
+Before the first session under these settings, the leak gate checks that unnamed
+statements don't leak on the VM (about 35 minutes):
+
+```sh
+nohup python3 bench/phase4/leak_gate.py > bench-runs/leak-gate.out 2>&1 &
+```
+
+It runs twopc-1x2 (9 clients) and twopc-1x3 (18 clients) for 10 minutes each
+with unnamed statements, sampling every driver backend's memory every 10 s, then
+the same two for 3 minutes with prepared statements as controls, which must show
+the leak. `bench-runs/leak-gate-<time>/DONE` says PASS, FAIL or INCONCLUSIVE;
+`gate.json` has the numbers.
+
+A calibration session runs one RTT level unattended (about 9 hours):
 
 ```sh
 nohup python3 bench/calibration/session.py --rtt 0.5 > bench-runs/session.out 2>&1 &
@@ -151,10 +165,13 @@ nohup python3 bench/calibration/session.py --rtt 0.5 > bench-runs/session.out 2>
 
 For each of the 14 workloads it probes 9, 18, 33, 66 and 129 clients (30 s +
 60 s each), takes the smallest client count within 3% of the best throughput,
-then runs 3 repetitions of 120 s + 300 s at that count. Results go to
+then runs 3 repetitions of 120 s + 300 s at that count, and one diagnostic run
+(30 s + 60 s) at that count with local execution off, where each node's own
+counts are visible and checked (not for ref-read: with local execution off,
+Citus reads reference tables on the coordinator). Results go to
 `bench-runs/calibration/rtt<RTT>-<time>/`: `progress.log`, `plan.json` (the
-probe throughputs and chosen counts), `probes/`, `measured/`, and `DONE` at the
-end. `--only REGEX` runs a subset of the workloads.
+probe throughputs and chosen counts), `probes/`, `measured/`, `diagnostic/`,
+and `DONE` at the end. `--only REGEX` runs a subset of the workloads.
 
 Every `up`, `rtt` and `verify` writes an environment record,
 `bench-runs/env/<time>-rtt<RTT>.json` (cpusets, memory limits, netem and the
