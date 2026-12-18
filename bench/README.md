@@ -157,6 +157,28 @@ the same two for 3 minutes with prepared statements as controls, which must show
 the leak. `bench-runs/leak-gate-<time>/DONE` says PASS, FAIL or INCONCLUSIVE;
 `gate.json` has the numbers.
 
+The gate ran once, on 2026-12-18 (`leak-gate-20261218T154758Z`, commit d17e3a1),
+and passed. Its `gate.json` stays as written:
+
+| Case | Clients | Largest backend | Growth from 120 s, recorded | Growth, corrected | OOM kills | Conn. errors / failed |
+|---|---|---|---|---|---|---|
+| gate twopc-1x2, unnamed, 600 s | 9 | 7,092 KB | −7,048 KB | +44 KB | 0 | 0 / 0 |
+| gate twopc-1x3, unnamed, 600 s | 18 | 7,084 KB | +24 KB | +24 KB | 0 | 0 / 0 |
+| control twopc-1x2, prepared, 180 s | 9 | 1,635,480 KB | | | 1 | 761 / 763 |
+| control twopc-1x3, prepared, 180 s | 18 | 809,152 KB | | | 1 | 1,240 / 1,248 |
+
+The recorded −7,048 KB for twopc-1x2 comes from the script, not the cluster: the
+driver had closed its connections at 684.4 s, before the manifest's finishedAt
+(685.4 s), so the window ended on a sample with no backends and growth was
+computed as 0 − 7,048 KB. Applying the same definition (largest backend, from
+120 s after the start to the end) to the samples that hold backends gives
+7,048 KB at 202.1 s to 7,092 KB at 673.7 s, +44 KB. An earlier figure of +60 KB
+followed one backend from 148.5 s and is replaced by +44 KB. Either figure passes
+the 8 MB limit, and the largest backend stayed under 64 MB throughout. Since
+then the script reports a gate run as inconclusive, which counts as a failure,
+when its window holds no backend samples or its last backend sample lies outside
+the window.
+
 A calibration session runs one RTT level unattended (about 9 hours):
 
 ```sh
