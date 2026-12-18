@@ -65,7 +65,7 @@ def largest(sample):
 def judge_gate(samples, measured_start, measured_end, oom_kills, connection_errors, failed):
     """The gate criterion (a)-(d) for one gate run; samples carry t (seconds, the clock of measured_start/end).
 
-    >>> s = [{"t": t, "nodes": {"worker1": {"1": 20 * 1024 + t}}} for t in range(0, 650, 10)]
+    >>> s = [{"t": t, "nodes": {"worker1": {"1": 20 * 1024 + t}}} for t in range(0, 640, 10)]
     >>> judge_gate(s, 30, 630, 0, 0, 0)["pass"]
     True
     >>> judge_gate(s, 30, 630, 1, 0, 0)["checks"]["c no OOM kill"]["ok"]
@@ -80,12 +80,30 @@ def judge_gate(samples, measured_start, measured_end, oom_kills, connection_erro
     >>> after = grow + [{"t": 640, "nodes": {"worker1": {}}}]
     >>> judge_gate(after, 30, 630, 0, 0, 0)["checks"]["b growth from 120 s <= 8 MB"]["ok"]
     False
-    >>> judge_gate([], 30, 630, 0, 0, 0)["pass"]
-    False
+
+    Fail closed: only samples that hold a driver backend count. A run is inconclusive (not a pass) when fewer
+    than two of them fall in the window, or when its last one lies outside it.
+    >>> judge_gate([], 30, 630, 0, 0, 0)["inconclusive"]
+    True
+    >>> gone = s[:-1] + [{"t": 625, "nodes": {"worker1": {}}}]  # backends closed before the manifest's end
+    >>> r = judge_gate(gone, 30, 630, 0, 0, 0)
+    >>> r["pass"], r["inconclusive"], r["checks"]["b growth from 120 s <= 8 MB"]["value_kb"]
+    (True, False, 470)
+    >>> empty = [{"t": t, "nodes": {"worker1": {}}} for t in range(0, 650, 10)]
+    >>> r = judge_gate(empty, 30, 630, 0, 0, 0)
+    >>> r["pass"], r["inconclusive"]
+    (False, True)
+    >>> late = s + [{"t": 640, "nodes": {"worker1": {"1": 20 * 1024}}}]
+    >>> r = judge_gate(late, 30, 630, 0, 0, 0)
+    >>> r["pass"], r["inconclusive"]
+    (False, True)
     """
-    peak = max((largest(s) for s in samples), default=None)
-    window = [s for s in samples if s["t"] - measured_start >= GROWTH_FROM_S and s["t"] <= measured_end]
-    growth = largest(window[-1]) - largest(window[0]) if len(window) >= 2 else None
+    held = [s for s in samples if largest(s) > 0]
+    peak = max((largest(s) for s in held), default=None)
+    window = [s for s in held if s["t"] - measured_start >= GROWTH_FROM_S and s["t"] <= measured_end]
+    end_inside = bool(held) and held[-1]["t"] <= measured_end
+    inconclusive = len(window) < 2 or not end_inside
+    growth = None if inconclusive else largest(window[-1]) - largest(window[0])
     checks = {
         "a max RssAnon <= 64 MB": {"value_kb": peak, "ok": peak is not None and peak <= GATE_MAX_KB},
         "b growth from 120 s <= 8 MB": {"value_kb": growth, "ok": growth is not None and growth <= GATE_GROWTH_KB},
@@ -93,7 +111,11 @@ def judge_gate(samples, measured_start, measured_end, oom_kills, connection_erro
         "d no connection error, no failed transaction": {"value": [connection_errors, failed],
                                                          "ok": connection_errors == 0 and failed == 0},
     }
-    return {"pass": all(c["ok"] for c in checks.values()), "checks": checks}
+    if inconclusive:
+        checks["window holds backend samples, last one inside it"] = {
+            "value": {"inWindow": len(window), "lastBackendSample": held[-1]["t"] if held else None,
+                      "measuredEnd": measured_end}, "ok": False}
+    return {"pass": all(c["ok"] for c in checks.values()), "inconclusive": inconclusive, "checks": checks}
 
 
 def judge_control(samples, oom_kills):
@@ -204,7 +226,7 @@ def main():
     ids = cluster.containers()
     verdict = {"criterion": {"gateMaxMB": 64, "gateGrowthMB": 8, "growthFromSeconds": GROWTH_FROM_S,
                              "controlLeakMB": 256}, "cases": {}}
-    gate_ok = True
+    gate_ok, gate_failed = True, False
     for name, workload, clients, threshold, duration, kind in CASES:
         if kind == "control" and not gate_ok:
             log(f"{name}: not run (a gate run failed)")
@@ -212,20 +234,24 @@ def main():
         samples, start, end, kills, conn, failed = one_case(base, ids, log, name, workload, clients, threshold, duration)
         if kind == "gate":
             if start is None:  # no driver result: the run cannot pass
-                j = {"pass": False, "checks": {"driver result": {"ok": False}}}
+                j = {"pass": False, "inconclusive": True, "checks": {"driver result": {"ok": False}}}
             else:
                 j = judge_gate(samples, start, end, kills, conn, failed)
             gate_ok = gate_ok and j["pass"]
+            gate_failed = gate_failed or (not j["pass"] and not j["inconclusive"])
         else:
             j = judge_control(samples, kills)
         j.update(workload=workload, clients=clients, prepareThreshold=threshold, measuredSeconds=duration)
         verdict["cases"][name] = j
-        log(f"{name}: " + (("PASS" if j["pass"] else "FAIL") if kind == "gate" else
+        log(f"{name}: " + (("PASS" if j["pass"] else "INCONCLUSIVE" if j["inconclusive"] else "FAIL")
+                           if kind == "gate" else
                            ("leak shown" if j["leak shown"] else "LEAK NOT SHOWN")))
         (base / "gate.json").write_text(json.dumps(verdict, indent=1) + "\n")
     controls = [c for n, c in verdict["cases"].items() if n.startswith("control")]
-    if not gate_ok:
+    if gate_failed:
         result = "FAIL"
+    elif not gate_ok:
+        result = "INCONCLUSIVE"  # counts as a failure
     elif len(controls) == 2 and all(c["leak shown"] for c in controls):
         result = "PASS"
     else:
