@@ -144,6 +144,30 @@ so the driver sends unnamed statements (`run.sh`'s `PREPARE_THRESHOLD=0`, pgjdbc
 `prepareThreshold`). If `up` or `rtt` fails only on the ping checks, as can
 happen right after a VM start, the script tunes netem once more before giving up.
 
+The harness verifies the cluster again before every run, with the same ±10%
+band. At 0.1 ms that band is only 0.01 ms wide, and the first 0.1 ms session
+(`rtt0.1-20261219T225307Z`, kept and labelled SUPERSEDED, void) lost most of its
+runs because a node pair pinged 0.078–0.093 ms before a run. Since then the
+pre-run check (`cluster.py verify --retune`) also retunes netem once when only
+the pings fail, then verifies again. If the cluster still fails, run.sh exits
+with 3 and the session stops at once (`DONE` says ABORTED). Each run's
+`manifest.json` has `rttChecks`: the pings before the run, the retune if there
+was one (medians before and after it), and the pings after the run, which are
+recorded only. `progress.log` and `DONE` give the number of retunes.
+
+Before a session at a new RTT, a short validation (about 25 minutes) checks that
+the pre-run check holds:
+
+```sh
+nohup python3 bench/phase4/rtt_validation.py --rtt 0.1 > bench-runs/rtt-validation.out 2>&1 &
+```
+
+It alternates 18 standalone pre-run checks with 6 short runs at 9 clients, each
+making its own check. It passes when every pre-run check passes, each after at
+most one retune. The first check still failing after its retune stops it (FAIL).
+`bench-runs/rtt-validation-<time>/DONE` has the result and `summary.json` the
+pings, retunes and after-run RTTs.
+
 Before the first session under these settings, the leak gate checks that unnamed
 statements don't leak on the VM (about 35 minutes):
 

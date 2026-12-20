@@ -39,8 +39,10 @@
 # JOBS (loader connections), OUT (default bench-runs/calibration).
 #
 # CLUSTER=phase4: the pinned cluster of bench/phase4/cluster.py (the VM, P4.5), already up. The session starts
-# with `cluster.py verify` (pins, netem, RTT, metadata sync; a failure stops it), takes RTT from the resulting
-# environment record and keeps the record as environment.json, runs the driver pinned to the driver's cores
+# with `cluster.py verify --retune` (pins, netem, RTT, metadata sync; when only the pings fail, netem is retuned
+# once and verified again; a cluster that still fails refuses the run with exit 3), takes RTT from the resulting
+# environment record and keeps the record as environment.json, records the RTT before and after each run in its
+# manifest (rttChecks; the after-run figure is recorded only), runs the driver pinned to the driver's cores
 # (taskset), and never calls bench/up.sh (which, without the phase 4 compose override, would recreate the nodes
 # unpinned).
 set -uo pipefail
@@ -90,9 +92,11 @@ JAVA=(java)
 export COMPOSE_FILE="$BENCH/docker-compose.yml"
 if [[ $CLUSTER == phase4 ]]; then
 	ENV_JSON="$ROOT/bench-runs/env/current.json"
-	if ! python3 -I "$BENCH/phase4/cluster.py" verify; then
-		echo "calibration: the phase 4 cluster does not verify" >&2
-		exit 2
+	# when only the ping checks fail, cluster.py retunes netem once and verifies again; a cluster that still
+	# does not verify refuses the run with exit 3, and session.py then aborts the session (bench/README.md)
+	if ! python3 -I "$BENCH/phase4/cluster.py" verify --retune; then
+		echo "calibration: the phase 4 cluster does not verify (after at most one netem retune)" >&2
+		exit 3
 	fi
 	read -r env_rtt DRIVER_CPUS SHARED_BUFFERS env_local < <(python3 -I -c 'import json, sys
 d = json.load(open(sys.argv[1]))
@@ -282,6 +286,25 @@ for entry in "${BENCHMARKS[@]}"; do
 			# the driver snapshots the counters around the measured window into manifest.json (Counters.java)
 			dir=$(sed -n 's/.*-> //p' "$work/run.log" | head -1)
 			cp "$work/touches.json" "$dir/model-touches.json"
+			if [[ $CLUSTER == phase4 ]]; then
+				# the RTT before the run (this harness call's verification, with its retune if any) and after
+				# it, into the manifest; recorded only, nothing is judged on the after-run figure
+				after=$(python3 -I "$BENCH/phase4/cluster.py" ping 2>/dev/null | tail -1)
+				python3 -I - "$dir/manifest.json" "$session/environment.json" "${after:-null}" <<'PY'
+import json, sys
+manifest, env, after = sys.argv[1], json.load(open(sys.argv[2])), sys.argv[3]
+m = json.load(open(manifest))
+m["rttChecks"] = {
+    "targetMs": env["rttMs"],
+    "preRun": {"environment": env["createdAt"], "ok": env["ok"],
+               "medianMs": {k: p["medianMs"] for k, p in env["ping"].items()}, "retune": env.get("retune")},
+    "afterRun": json.loads(after) if after.startswith("{") else None,
+    "rule": "preRun: the harness call's cluster verification (+-10%), after at most one netem retune; "
+            "afterRun: recorded only",
+}
+json.dump(m, open(manifest, "w"), indent=2)
+PY
+			fi
 			if ! python3 "$CAL/counts.py" --manifest "$dir/manifest.json" --result "$dir/result.json" \
 				--touches "$work/touches.json" --model "$m" --entry "$ENTRY" --clients "$CLIENTS" --label "$label" \
 				--local-execution "$local_execution" ${target_nodes:+--target-nodes "$target_nodes"} \

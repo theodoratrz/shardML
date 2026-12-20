@@ -338,7 +338,7 @@ def host_facts():
     return facts
 
 
-def verify(state, local):
+def verify(state, local, retune=None):
     checks = []
 
     def check(name, ok, detail, relaxable=False):
@@ -445,6 +445,11 @@ END $$;""")
         "host": host,
         "checks": checks,
         "ok": all(c["ok"] for c in checks),
+        # the one netem retune before this verification, when the first one failed only on its pings: the
+        # ping medians before it and after it (operational, bench/README.md; null when there was none)
+        "retune": None if retune is None else {**retune,
+                                              "afterMedianMs": {k: p["medianMs"] for k, p in pings.items()},
+                                              "tuning": state.get("tuning", [])},
     }
     STATE_DIR.mkdir(parents=True, exist_ok=True)
     stamp = datetime.datetime.now(datetime.timezone.utc).strftime("%Y%m%dT%H%M%SZ")
@@ -471,9 +476,23 @@ def verify_or_retune(state):
     failed = [c["name"] for c in json.loads((STATE_DIR / "current.json").read_text())["checks"] if not c["ok"]]
     if not failed or not all(n.startswith("ping ") for n in failed):
         return 1
+    first = json.loads((STATE_DIR / "current.json").read_text())
+    retune = {"at": datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds"),
+              "failedChecks": failed, "beforeMedianMs": {k: p["medianMs"] for k, p in first["ping"].items()},
+              "beforeDelayUsEachWay": state["delayUs"]}
     print("netem: only the RTT is off; tuning once more", flush=True)
     set_rtt(state, state["rtt"])
-    return verify(state, state["local"])
+    return verify(state, state["local"], retune)
+
+
+def ping_record():
+    """The ping medians between every pair now, recorded only (no criterion): the RTT after a run."""
+    ids = containers()
+    ips = {n: ip_of(ids[n]) for n in NODES}
+    pings = ping_pairs(ids, ips)
+    return {"at": datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds"),
+            "medianMs": {k: p["medianMs"] for k, p in pings.items()},
+            "overallMedianMs": round(statistics.median(p["medianMs"] for p in pings.values()), 4)}
 
 
 def set_rtt(state, rtt):
@@ -571,7 +590,10 @@ def main():
                        help="the driver's minimum (it gets every core left; 0: a dry run, the driver unpinned)")
     p = sub.add_parser("rtt")
     p.add_argument("rtt", type=float)
-    sub.add_parser("verify")
+    p = sub.add_parser("verify")
+    p.add_argument("--retune", action="store_true",
+                   help="when only the ping checks fail, retune netem once and verify again (before each run)")
+    sub.add_parser("ping", help="print the ping medians between the nodes as JSON (recorded only)")
     sub.add_parser("probe")
     sub.add_parser("down")
     args = ap.parse_args()
@@ -607,7 +629,11 @@ def main():
         if args.cmd == "verify":
             ensure_helper()
             s = load_state()
-            return verify(s, s["local"])
+            return verify_or_retune(s) if args.retune else verify(s, s["local"])
+        if args.cmd == "ping":
+            ensure_helper()
+            print(json.dumps(ping_record()))
+            return 0
         if args.cmd == "down":
             env = compose_env() if OVERRIDE.exists() else dict(os.environ)
             rc = subprocess.run([str(BENCH / "down.sh")], env=env).returncode

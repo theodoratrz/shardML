@@ -14,6 +14,9 @@ Every run has local execution on (Citus's default) but the diagnostic ones, and 
 (run.sh's PREPARE_THRESHOLD=0), per amendment 11.
 Everything goes under bench-runs/calibration/rtt<R>-<stamp>/: probes/, measured/, diagnostic/, plan.json (the
 probe throughputs and the chosen N per workload), progress.log, and DONE (the summary) when the session ends.
+Before every harness call run.sh verifies the cluster, retuning netem once when only the pings fail; a run still
+refused after that (run.sh exit 3) aborts the session at once (fail fast; DONE says ABORTED). The retunes are
+counted in progress.log and DONE; each run's manifest records its RTT before and after the run (rttChecks).
 Nothing is fitted here. The cluster is left up; the VM is stopped by whoever started the session.
 """
 import argparse
@@ -40,6 +43,12 @@ WORKLOADS = [
 NO_DIAGNOSTIC = {"reference/ref-read"}
 STEPS = (9, 18, 33, 66, 129)
 WITHIN = 0.03
+REFUSED = 3  # run.sh: the cluster does not verify, after at most one netem retune
+RETUNE_MARK = "netem: only the RTT is off; tuning once more"
+
+
+class Aborted(Exception):
+    """A harness call was refused: the cluster does not verify even after one netem retune."""
 
 
 def plateau(throughputs, within=WITHIN):
@@ -70,6 +79,7 @@ class Session:
     def __init__(self, rtt, base, steps, reps):
         self.rtt, self.base, self.steps, self.reps = rtt, base, steps, reps
         self.log_file = base / "progress.log"
+        self.retunes = 0
 
     def log(self, text):
         line = f"{datetime.datetime.now(datetime.timezone.utc):%Y-%m-%dT%H:%M:%SZ} {text}"
@@ -90,6 +100,12 @@ class Session:
             proc = subprocess.run(["bash", str(RUN)], env=env, cwd=ROOT, stdout=subprocess.PIPE,
                                   stderr=subprocess.STDOUT, text=True)
             log.write(proc.stdout)
+        what = f"{workload} clients {clients} reps {reps} local_exec {local_exec}"
+        if RETUNE_MARK in proc.stdout:
+            self.retunes += 1
+            self.log(f"retune {self.retunes}: netem retuned before {what} (pings only; manifest rttChecks)")
+        if proc.returncode == REFUSED:
+            raise Aborted(f"{what}: the cluster does not verify after one netem retune (see {out / 'harness.log'})")
         found = re.findall(r"^records: (.+)$", proc.stdout, re.M)
         return proc.returncode, (ROOT / found[-1] if found else None)
 
@@ -153,9 +169,14 @@ def main():
         return 1
     s.log("cluster up and verified")
     workloads = [w for w in WORKLOADS if re.search(a.only, w)]
-    failed = s.run(workloads)
+    try:
+        failed = s.run(workloads)
+    except Aborted as e:
+        s.log(f"ABORTED: {e}; netem retunes before runs: {s.retunes}")
+        (base / "DONE").write_text(f"ABORTED: {e}; netem retunes before runs: {s.retunes}\n")
+        return 1
     summary = f"{len(workloads) - len(failed)} of {len(workloads)} workloads ok" + (
-        f"; failed: {', '.join(failed)}" if failed else "")
+        f"; failed: {', '.join(failed)}" if failed else "") + f"; netem retunes before runs: {s.retunes}"
     s.log("session done: " + summary)
     (base / "DONE").write_text(summary + "\n")
     return 0 if not failed else 1
