@@ -47,6 +47,23 @@ REFUSED = 3  # run.sh: the cluster does not verify, after at most one netem retu
 RETUNE_MARK = "netem: only the RTT is off; tuning once more"
 
 
+def refusal(output):
+    """Why run.sh refused a run: the checks that failed in its last verification, and whether netem was retuned.
+
+    >>> refusal("  FAIL ping worker1-worker3: median 0.0855 ms\\nnetem: only the RTT is off; tuning once more\\n"
+    ...         "  FAIL ping worker1-worker3: median 0.087 ms\\n")
+    'the cluster does not verify after one netem retune (failed: ping worker1-worker3)'
+    >>> refusal("  FAIL coordinator no swap: memory.swap.max max\\n  FAIL worker1 no swap: memory.swap.max max\\n")
+    'the cluster does not verify; not retuned, a check other than the pings failed (failed: coordinator no swap, worker1 no swap)'
+    """
+    last = output.split(RETUNE_MARK)[-1]
+    failed = re.findall(r"^\s*FAIL ([^:]+):", last, re.M)
+    names = f" (failed: {', '.join(failed)})" if failed else ""
+    if RETUNE_MARK in output:
+        return "the cluster does not verify after one netem retune" + names
+    return "the cluster does not verify; not retuned, a check other than the pings failed" + names
+
+
 class Aborted(Exception):
     """A harness call was refused: the cluster does not verify even after one netem retune."""
 
@@ -105,7 +122,7 @@ class Session:
             self.retunes += 1
             self.log(f"retune {self.retunes}: netem retuned before {what} (pings only; manifest rttChecks)")
         if proc.returncode == REFUSED:
-            raise Aborted(f"{what}: the cluster does not verify after one netem retune (see {out / 'harness.log'})")
+            raise Aborted(f"{what}: {refusal(proc.stdout)} (see {out / 'harness.log'})")
         found = re.findall(r"^records: (.+)$", proc.stdout, re.M)
         return proc.returncode, (ROOT / found[-1] if found else None)
 
