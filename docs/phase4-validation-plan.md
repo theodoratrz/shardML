@@ -841,3 +841,97 @@ P4.0c test (point 6), and the leak is avoided another way (point 3). Amendment 1
     ref-read included, is kept and labelled **superseded** (local execution off, prepared statements), as is
     the void first session (`rtt0.5-20261212T001222Z`); neither is calibration data. About 9 VM hours per session
     (amendment 9's 7, the 14 diagnostic runs, and loads), about 0.5 h for the gate.
+
+### Amendment 12 (2026-12-22): the low RTT level is native, measured before and after every run
+
+**Timing.** No validation data has been seen: no validation run (P4.3 onward) has started. Calibration data
+exists at 0.5 ms (the redo, `rtt0.5-20261218T205523Z`) and 2 ms (`rtt2-20261222T004726Z`, running when this was
+written), and nothing has been fitted. Calibration at 0.1 ms has never completed. This amendment rests on the
+network records of the three failed 0.1 ms sessions and the 0.1 ms validation between them. What it describes
+was observed, not foreseen: nothing before 2026-12-19 showed the level to be unstable on the VM.
+
+1. **The chain: amendments 7, 8 and 12.**
+   - **Amendment 7** replaced 0.1 ms with the native round trip, because a codespace showed a netem floor:
+     any delay measured at least 0.257 ms, so 0.1 ms could not be produced.
+   - **Amendment 8** restored 0.1 ms for two reasons. On the VM, `cluster.py probe` found no floor, since the
+     median ping rose smoothly from 0.031 ms with the delay. And 0.1 ms held there: three verifications in a
+     row put every pair between 0.0985 and 0.105 ms.
+   - **This amendment** returns the low level to native for a third reason, unrelated to a floor. Amendment
+     8's first reason still stands: netem can produce 0.1 ms on the VM. Its second does not hold over time.
+     The VM's network varies by about as much as 0.1 ms's band, so the level cannot be kept, only reached
+     now and then (point 2).
+   - **Why amendment 8's reason does not apply to native.** Under this amendment the RTT is a measured
+     covariate, not a controlled level. Nothing has to hold a target, so the RTT's variation is not a failure
+     to be checked against a band. It is recorded run by run, and it enters the fit as measured (point 4).
+   - **Claims dropped.** Claims about 0.1 ms specifically are dropped. The plan's low point becomes native
+     latency: the bridge's own round trip, about 0.02 to 0.04 ms on this VM, which stands for nodes close
+     together. The 0.5 and 2 ms levels and the minimum subset (section 6, at 0.5 ms) are unchanged.
+
+2. **The evidence.**
+   - **First 0.1 ms session** (`rtt0.1-20261219T225307Z`, commit `d17e3a1`, void). The pre-run check refused
+     most runs. One to four pairs measured 0.0785 to 0.0925 ms against the band of 0.09 to 0.11 ms, and at
+     that commit the check could not retune.
+   - **0.1 ms validation** (`rtt-validation-20261220T160855Z`, commit `0df0c0e`, passed). It ran 24 pre-run
+     checks over 20 minutes, with one retune. Every pair stayed between 0.102 and 0.110 ms. Within any one
+     check, the pairs spread by about 0.007 ms.
+   - **Second 0.1 ms session** (`rtt0.1-20261220T162928Z`, void). It aborted on a systemd reload, not on the
+     RTT. It needed two retunes in three hours, and the RTT after one run was 0.114 ms, outside the band.
+   - **Third 0.1 ms session** (`rtt0.1-20261222T002253Z`, commit `779264d`, void). It aborted at its second
+     probe. At an unchanged delay of 27 µs each way, the pairs measured 0.102 to 0.110 ms after `cluster up`.
+     After the first probe, minutes later, they were 0.104 to 0.129 ms; before the second, 0.122 to 0.137 ms.
+     The bridge's own round trip, with netem off, was 0.0175 ms at `cluster up` and 0.0407 ms three minutes
+     later. After the single retune (16 µs each way), the six pairs in one check spanned 0.0785 to 0.1075 ms.
+     That is a spread of 0.029 ms, against a band that is 0.02 ms wide in total, so no single delay can put
+     every pair inside it.
+   - **The other levels.** The 0.5 ms redo passed all 98 of its pre-run checks, with pairs between 0.489 and
+     0.547 ms. That band is 0.1 ms wide, so the same absolute variation fits inside it.
+
+3. **The levels** (sections 1.1, 1a and 5.2) are native, 0.5 and 2 ms.
+   - **Native** means no netem (`cluster.py up --rtt 0`). The pre-run check verifies that no netem delay is
+     in place, and records each pair's median ping without checking it against a band.
+   - **Every run's RTT is recorded** before and after the run, in its manifest (`rttChecks`), as at the other
+     levels.
+   - **0.5 and 2 ms** keep section 5.2's 10% check, the single retune and fail-fast.
+   - **Amendment 8, point 3** (the levels are 0.1, 0.5 and 2 ms) is withdrawn. Its points 1, 2 and 4 stand as
+     records.
+
+4. **The RTT term in P4.0c** (section 1a: "c_2pc per RTT from item 3").
+   - **The fit.** c_2pc (CPU per participant, and commit latency) is fitted against each run's measured RTT,
+     across all runs of the three levels: c_2pc(RTT) = a + b * RTT, by least squares, with the same bootstrap
+     interval over repetitions.
+   - **Each run's RTT.** It is the mean of its pre-run and post-run median over the six pairs. The 0.5 ms
+     redo predates the after-run record, so its runs use their pre-run median only.
+   - **The other costs** (c_read, c_write, c_shard, c_stmt_scan, c_ref_read, c_ref_write, c_plan) are fitted as
+     before. The RTT enters only through c_2pc, as section 1.1 expects the 2PC cost to carry the dependence on
+     the RTT.
+   - **What P4.0c reports**: the fitted a and b with their intervals, the fit's residuals by level, and the
+     native level's median RTT. That median is the median of the per-run RTTs above, over the native
+     session's measured runs.
+
+5. **Predictions at the native level.**
+   - **Primary, pre-registered.** The predicted ranking table (section 4.2, committed with P4.0c before any
+     validation run) gives the native points at the calibration's median native RTT (point 4). H1 to H4 are
+     scored on it, as section 4.2 states.
+   - **Secondary, labelled as such.** For each native-level validation run, P1 is also evaluated at that
+     run's own measured RTT (the mean of its pre-run and post-run medians), with the same frozen P4.0c
+     parameters. Nothing is refitted.
+   - **Reporting.** Both predictions are reported side by side, with the secondary's counts by the same
+     rules. The secondary is not used to judge P1. Where the two disagree on a winner, that is reported as
+     a finding about the RTT's effect.
+
+6. **A sanity range for the native RTT, stated before any native-level run.**
+   - **Observed.** The native median ranged from 0.0175 to 0.0407 ms: the third 0.1 ms session's two
+     netem-off measurements. The VM's other netem-off measurements fall inside that range: 0.031 ms (amendment
+     8) and 0.0248 ms (the 0.5 ms redo's `cluster up`).
+   - **The range.** With a margin of about 0.0075 ms below and 0.02 ms above, the sanity range is **0.010 to
+     0.060 ms**, for the median over the six pairs.
+   - **The flag.** A run whose pre-run or post-run median over the pairs lies outside it is flagged in its
+     record and in the session's report.
+   - **Flag only.** It is not a new void criterion: a flagged run is kept and fitted like any other, and the
+     flag is reported with it. The pre-run check's other conditions (netem off, pins, memory, no swap, metadata
+     sync) still refuse a run, as before.
+
+7. **The records.** The three 0.1 ms sessions stay on disk, labelled SUPERSEDED, as evidence and not as
+   calibration data. Nothing from them is fitted, and no plateau from them is reused. The native session runs
+   with the same stop rules as the others: fail-fast on a refused run, and the recorded-only additions (RTT
+   after each run, swap after each run, systemd reload requests in the session window). About 9 VM hours.
