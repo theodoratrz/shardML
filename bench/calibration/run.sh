@@ -42,7 +42,8 @@
 # with `cluster.py verify --retune` (pins, netem, RTT, metadata sync; when only the pings fail, netem is retuned
 # once and verified again; a cluster that still fails refuses the run with exit 3), takes RTT from the resulting
 # environment record and keeps the record as environment.json, records the RTT before and after each run in its
-# manifest (rttChecks; the after-run figure is recorded only), runs the driver pinned to the driver's cores
+# manifest (rttChecks; the after-run figure is recorded only) with each node's memory.swap.max after the run
+# (swapAfterRun, recorded only), runs the driver pinned to the driver's cores
 # (taskset), and never calls bench/up.sh (which, without the phase 4 compose override, would recreate the nodes
 # unpinned).
 set -uo pipefail
@@ -290,10 +291,16 @@ for entry in "${BENCHMARKS[@]}"; do
 				# the RTT before the run (this harness call's verification, with its retune if any) and after
 				# it, into the manifest; recorded only, nothing is judged on the after-run figure
 				after=$(python3 -I "$BENCH/phase4/cluster.py" ping 2>/dev/null | tail -1)
-				python3 -I - "$dir/manifest.json" "$session/environment.json" "${after:-null}" <<'PY'
+				# each node's memory.swap.max after the run (recorded only; the pre-run check requires 0)
+				swap_after=""
+				for svc in "${SERVICES[@]}"; do
+					swap_after+="$svc=$(compose exec -T "$svc" cat /sys/fs/cgroup/memory.swap.max 2>/dev/null | tr -d '[:space:]') "
+				done
+				python3 -I - "$dir/manifest.json" "$session/environment.json" "${after:-null}" "$swap_after" <<'PY'
 import json, sys
 manifest, env, after = sys.argv[1], json.load(open(sys.argv[2])), sys.argv[3]
 m = json.load(open(manifest))
+m["swapAfterRun"] = {k: (v or None) for k, _, v in (x.partition("=") for x in sys.argv[4].split())}
 m["rttChecks"] = {
     "targetMs": env["rttMs"],
     "preRun": {"environment": env["createdAt"], "ok": env["ok"],

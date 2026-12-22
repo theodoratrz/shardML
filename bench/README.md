@@ -155,6 +155,27 @@ with 3 and the session stops at once (`DONE` says ABORTED). Each run's
 was one (medians before and after it), and the pings after the run, which are
 recorded only. `progress.log` and `DONE` give the number of retunes.
 
+A systemd reload changes a running cluster's swap setting. Docker uses the
+systemd cgroup driver on the VM. On 2026-12-20 the 0.1 ms rerun
+(`rtt0.1-20261220T162928Z`, kept and labelled SUPERSEDED, void) stopped when a
+snap refresh check ran `systemctl daemon-reload` at 19:37:43 UTC. That reset
+every container's `memory.swap.max` from 0 to max, without a restart, and the
+"no swap" check before the next run refused it. `provision.sh quiet` holds snap
+refreshes with no end date (`snap refresh --unhold` lifts the hold) and keeps
+the apt-daily, apt-daily-upgrade and unattended-upgrades timers off; `create`
+does the same. The "no swap" check before each run and the session's stop on a
+refused run are unchanged. Two things are recorded, and nothing is judged on
+them: each run's `manifest.json` has `swapAfterRun`, each node's setting after
+the run. At its end a session writes the journal's "Reloading requested" lines
+from its window to `systemd-reloads.log`, and `DONE` counts those and the runs
+whose swap was not 0 afterwards. To set swap back to 0, recreate the
+containers with `cluster.py down`, then `up`. `up` alone leaves running
+containers as they are, and its check then fails on "no swap". Checked on
+2026-12-22: on every boot on record, only cloud-init (at creation) and that one
+snap refresh asked systemd to reload. The remaining timers have not, and nor
+have the GCE guest agent (it reloads only at boot, and only units) or the OS
+Config agent (its API is not enabled in the project).
+
 Before a session at a new RTT, a short validation (about 25 minutes) checks that
 the pre-run check holds:
 

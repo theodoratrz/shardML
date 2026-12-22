@@ -1,7 +1,8 @@
 #cloud-config
 # The Phase 4 VM (docs/phase4-validation-plan.md 5.3 and amendment 6), used by bench/phase4/provision.sh as the
 # instance's user-data. Docker, Java 21 and Maven to build the driver, Python 3 for the harness; no swap; nothing
-# scheduled that competes for CPU during a run (apt timers, unattended upgrades). The ssh user (created by
+# scheduled that competes for CPU during a run (apt timers, unattended upgrades), and no automatic snap refresh
+# (its systemctl daemon-reload resets the containers' memory.swap.max to max; bench/README.md). The ssh user (created by
 # gcloud compute ssh) joins the docker group in provision.sh, once it exists.
 package_update: true
 packages:
@@ -16,5 +17,6 @@ runcmd:
   - swapoff -a
   - sed -i '/\sswap\s/d' /etc/fstab
   - systemctl disable --now unattended-upgrades.service apt-daily.timer apt-daily-upgrade.timer
+  - snap refresh --hold
   - systemctl enable --now docker
   - docker pull --platform linux/amd64 citusdata/citus:14.2.0-pg17@sha256:a8e720198e83d9f8bd3884a0aeb32aa1e2b426393fba96882587c9fe607d1417

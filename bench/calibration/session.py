@@ -16,7 +16,10 @@ Everything goes under bench-runs/calibration/rtt<R>-<stamp>/: probes/, measured/
 probe throughputs and the chosen N per workload), progress.log, and DONE (the summary) when the session ends.
 Before every harness call run.sh verifies the cluster, retuning netem once when only the pings fail; a run still
 refused after that (run.sh exit 3) aborts the session at once (fail fast; DONE says ABORTED). The retunes are
-counted in progress.log and DONE; each run's manifest records its RTT before and after the run (rttChecks).
+counted in progress.log and DONE; each run's manifest records its RTT before and after the run (rttChecks) and
+each node's memory.swap.max after it (swapAfterRun). At the end (or an abort) the session records, recorded only,
+the systemd "Reloading requested" journal lines of its window (systemd-reloads.log) and the runs whose swap
+setting was not 0 afterwards; both are counted in progress.log and DONE.
 Nothing is fitted here. The cluster is left up; the VM is stopped by whoever started the session.
 """
 import argparse
@@ -62,6 +65,39 @@ def refusal(output):
     if RETUNE_MARK in output:
         return "the cluster does not verify after one netem retune" + names
     return "the cluster does not verify; not retuned, a check other than the pings failed" + names
+
+
+def swap_not_zero(base):
+    """(runs whose swapAfterRun has a value other than 0, runs with a swapAfterRun) under a session directory.
+
+    >>> import tempfile
+    >>> d = pathlib.Path(tempfile.mkdtemp())
+    >>> for i, v in enumerate(["0", "max"]):
+    ...     (d / str(i)).mkdir(); _ = (d / str(i) / "manifest.json").write_text(json.dumps({"swapAfterRun": {"w1": v}}))
+    >>> swap_not_zero(d)
+    (1, 2)
+    """
+    bad = total = 0
+    for f in pathlib.Path(base).glob("**/manifest.json"):
+        swap = json.loads(f.read_text()).get("swapAfterRun")
+        if swap is not None:
+            total += 1
+            bad += any(v != "0" for v in swap.values())
+    return bad, total
+
+
+def session_records(s, started):
+    """The session's own records, recorded only: systemd reload requests in its window, swap after its runs."""
+    j = subprocess.run(["sudo", "-n", "journalctl", "--since", started, "--no-pager", "-o", "short-iso"],
+                       capture_output=True, text=True)
+    lines = [l for l in j.stdout.splitlines() if "Reloading requested" in l]
+    (s.base / "systemd-reloads.log").write_text(("\n".join(lines) + "\n") if lines else "")
+    bad, total = swap_not_zero(s.base)
+    text = (f"recorded only: systemd reload requests in the session window {len(lines)}"
+            + ("" if j.returncode == 0 else " (journal not readable)")
+            + f"; runs with memory.swap.max not 0 after the run {bad} of {total}")
+    s.log(text)
+    return text
 
 
 class Aborted(Exception):
@@ -171,7 +207,9 @@ def main():
     p.add_argument("--reps", type=int, default=3)
     p.add_argument("--steps", default=",".join(map(str, STEPS)))
     a = p.parse_args()
-    stamp = datetime.datetime.now(datetime.timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+    now = datetime.datetime.now(datetime.timezone.utc)
+    started = now.strftime("%Y-%m-%d %H:%M:%S UTC")
+    stamp = now.strftime("%Y%m%dT%H%M%SZ")
     base = ROOT / "bench-runs" / "calibration" / f"rtt{a.rtt}-{stamp}"
     base.mkdir(parents=True)
     s = Session(a.rtt, base, tuple(int(x) for x in a.steps.split(",")), a.reps)
@@ -190,10 +228,12 @@ def main():
         failed = s.run(workloads)
     except Aborted as e:
         s.log(f"ABORTED: {e}; netem retunes before runs: {s.retunes}")
-        (base / "DONE").write_text(f"ABORTED: {e}; netem retunes before runs: {s.retunes}\n")
+        records = session_records(s, started)
+        (base / "DONE").write_text(f"ABORTED: {e}; netem retunes before runs: {s.retunes}; {records}\n")
         return 1
     summary = f"{len(workloads) - len(failed)} of {len(workloads)} workloads ok" + (
         f"; failed: {', '.join(failed)}" if failed else "") + f"; netem retunes before runs: {s.retunes}"
+    summary += "; " + session_records(s, started)
     s.log("session done: " + summary)
     (base / "DONE").write_text(summary + "\n")
     return 0 if not failed else 1

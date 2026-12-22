@@ -7,6 +7,7 @@
 #   bench/phase4/provision.sh up RTT          on the VM: bench/phase4/cluster.py up --rtt RTT
 #   bench/phase4/provision.sh ssh [CMD..]     a shell (or a command) on the VM, in ~/shardML
 #   bench/phase4/provision.sh fetch           copy the VM's bench-runs/ here, under bench-runs/vm/
+#   bench/phase4/provision.sh quiet           hold snap refreshes and keep the apt timers off (idempotent), then show both
 #   bench/phase4/provision.sh stop            stop the VM between sessions (only its disk uses credit)
 #   bench/phase4/provision.sh start           start it again, and re-open ssh to this machine's current IP
 #   bench/phase4/provision.sh destroy         delete the VM, its disk, the firewall rule and the network
@@ -60,6 +61,17 @@ on_vm() { # a command on the VM, in ~/shardML when it exists
 	gcloud compute ssh "$VM" "${G[@]}" --zone "$ZONE" --command "cd ~/shardML 2>/dev/null || cd ~; $*"
 }
 
+# no automatic update during a session: a snap refresh runs `systemctl daemon-reload`, which resets the
+# containers' memory.swap.max from 0 to max (the systemd cgroup driver; the aborted 0.1 ms rerun of 2026-12-20);
+# apt's timers can reload too. The hold has no end date; `snap refresh --unhold` lifts it.
+QUIET='set -e
+sudo snap refresh --hold >/dev/null
+sudo systemctl disable --now unattended-upgrades.service apt-daily.timer apt-daily-upgrade.timer 2>/dev/null || true
+echo "snap: $(snap refresh --time | grep -E "^hold:" || echo "hold: none")"
+for u in unattended-upgrades.service apt-daily.timer apt-daily-upgrade.timer; do
+	echo "$u: $(systemctl is-enabled $u 2>/dev/null || true), $(systemctl is-active $u 2>/dev/null || true)"
+done'
+
 quota() { # the region's limit for a metric, or 0
 	gcloud compute regions describe "$REGION" "${G[@]}" --format=json |
 		python3 -c 'import json, sys
@@ -89,6 +101,7 @@ create)
 	log "waiting for ssh and cloud-init"
 	for _ in $(seq 30); do on_vm true 2>/dev/null && break; sleep 10; done
 	on_vm 'cloud-init status --wait >/dev/null; sudo usermod -aG docker "$USER"; docker --version; java -version 2>&1 | head -1; nproc; free -g | head -2'
+	on_vm "$QUIET"
 	log "ready; next: $0 sync"
 	;;
 sync)
@@ -124,6 +137,9 @@ fetch)
 	gcloud compute scp --recurse "$VM:shardML/bench-runs/*" "$ROOT/bench-runs/vm/" "${G[@]}" --zone "$ZONE"
 	log "copied to bench-runs/vm/"
 	;;
+quiet)
+	on_vm "$QUIET"
+	;;
 stop)
 	gcloud compute instances stop "$VM" "${G[@]}" --zone "$ZONE"
 	log "stopped (the disk, and the results on it, are kept)"
@@ -143,7 +159,7 @@ destroy)
 	log "deleted"
 	;;
 *)
-	sed -n '2,24p' "$0" | sed 's/^# \{0,1\}//'
+	sed -n '2,25p' "$0" | sed 's/^# \{0,1\}//'
 	exit 2
 	;;
 esac
