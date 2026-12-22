@@ -153,7 +153,11 @@ the pings fail, then verifies again. If the cluster still fails, run.sh exits
 with 3 and the session stops at once (`DONE` says ABORTED). Each run's
 `manifest.json` has `rttChecks`: the pings before the run, the retune if there
 was one (medians before and after it), and the pings after the run, which are
-recorded only. `progress.log` and `DONE` give the number of retunes.
+recorded only. `progress.log` and `DONE` give the number of retunes. At the
+native level (`--rtt 0`, no netem), `rttChecks.nativeSanity` flags a run whose
+median RTT over the pairs, before or after it, is outside 0.010–0.060 ms, and
+`DONE` counts the flagged runs. This is a flag only: no run is refused or voided
+on it.
 
 A systemd reload changes a running cluster's swap setting. Docker uses the
 systemd cgroup driver on the VM. On 2026-12-20 the 0.1 ms rerun

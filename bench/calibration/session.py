@@ -19,7 +19,9 @@ refused after that (run.sh exit 3) aborts the session at once (fail fast; DONE s
 counted in progress.log and DONE; each run's manifest records its RTT before and after the run (rttChecks) and
 each node's memory.swap.max after it (swapAfterRun). At the end (or an abort) the session records, recorded only,
 the systemd "Reloading requested" journal lines of its window (systemd-reloads.log) and the runs whose swap
-setting was not 0 afterwards; both are counted in progress.log and DONE.
+setting was not 0 afterwards; both are counted in progress.log and DONE. At the native level (--rtt 0, plan
+amendment 12) the runs whose median RTT over the pairs, before or after the run, lies outside 0.010-0.060 ms are
+counted there too: a flag only, never a reason to refuse or void a run.
 Nothing is fitted here. The cluster is left up; the VM is stopped by whoever started the session.
 """
 import argparse
@@ -86,6 +88,27 @@ def swap_not_zero(base):
     return bad, total
 
 
+def native_flagged(base):
+    """(runs flagged by the native-RTT sanity range, runs with the check) under a session directory.
+
+    >>> import tempfile
+    >>> d = pathlib.Path(tempfile.mkdtemp())
+    >>> for i, flag in enumerate([False, True, None]):
+    ...     (d / str(i)).mkdir()
+    ...     rc = {} if flag is None else {"nativeSanity": {"flagged": flag}}
+    ...     _ = (d / str(i) / "manifest.json").write_text(json.dumps({"rttChecks": rc}))
+    >>> native_flagged(d)
+    (1, 2)
+    """
+    flagged = total = 0
+    for f in pathlib.Path(base).glob("**/manifest.json"):
+        sanity = (json.loads(f.read_text()).get("rttChecks") or {}).get("nativeSanity")
+        if sanity is not None:
+            total += 1
+            flagged += bool(sanity["flagged"])
+    return flagged, total
+
+
 def session_records(s, started):
     """The session's own records, recorded only: systemd reload requests in its window, swap after its runs."""
     j = subprocess.run(["sudo", "-n", "journalctl", "--since", started, "--no-pager", "-o", "short-iso"],
@@ -96,6 +119,9 @@ def session_records(s, started):
     text = (f"recorded only: systemd reload requests in the session window {len(lines)}"
             + ("" if j.returncode == 0 else " (journal not readable)")
             + f"; runs with memory.swap.max not 0 after the run {bad} of {total}")
+    flagged, checked = native_flagged(s.base)
+    if checked:
+        text += f"; native RTT outside 0.010-0.060 ms (flag only) {flagged} of {checked} runs"
     s.log(text)
     return text
 

@@ -43,7 +43,8 @@
 # once and verified again; a cluster that still fails refuses the run with exit 3), takes RTT from the resulting
 # environment record and keeps the record as environment.json, records the RTT before and after each run in its
 # manifest (rttChecks; the after-run figure is recorded only) with each node's memory.swap.max after the run
-# (swapAfterRun, recorded only), runs the driver pinned to the driver's cores
+# (swapAfterRun, recorded only) and, at the native level, the sanity flag of amendment 12 (rttChecks.nativeSanity,
+# a flag only; rtt_record.py), runs the driver pinned to the driver's cores
 # (taskset), and never calls bench/up.sh (which, without the phase 4 compose override, would recreate the nodes
 # unpinned).
 set -uo pipefail
@@ -296,21 +297,7 @@ for entry in "${BENCHMARKS[@]}"; do
 				for svc in "${SERVICES[@]}"; do
 					swap_after+="$svc=$(compose exec -T "$svc" cat /sys/fs/cgroup/memory.swap.max 2>/dev/null | tr -d '[:space:]') "
 				done
-				python3 -I - "$dir/manifest.json" "$session/environment.json" "${after:-null}" "$swap_after" <<'PY'
-import json, sys
-manifest, env, after = sys.argv[1], json.load(open(sys.argv[2])), sys.argv[3]
-m = json.load(open(manifest))
-m["swapAfterRun"] = {k: (v or None) for k, _, v in (x.partition("=") for x in sys.argv[4].split())}
-m["rttChecks"] = {
-    "targetMs": env["rttMs"],
-    "preRun": {"environment": env["createdAt"], "ok": env["ok"],
-               "medianMs": {k: p["medianMs"] for k, p in env["ping"].items()}, "retune": env.get("retune")},
-    "afterRun": json.loads(after) if after.startswith("{") else None,
-    "rule": "preRun: the harness call's cluster verification (+-10%), after at most one netem retune; "
-            "afterRun: recorded only",
-}
-json.dump(m, open(manifest, "w"), indent=2)
-PY
+				python3 -I "$CAL/rtt_record.py" "$dir/manifest.json" "$session/environment.json" "${after:-null}" "$swap_after"
 			fi
 			if ! python3 "$CAL/counts.py" --manifest "$dir/manifest.json" --result "$dir/result.json" \
 				--touches "$work/touches.json" --model "$m" --entry "$ENTRY" --clients "$CLIENTS" --label "$label" \
