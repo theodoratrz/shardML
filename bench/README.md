@@ -159,6 +159,12 @@ median RTT over the pairs, before or after it, is outside 0.010–0.060 ms, and
 `DONE` counts the flagged runs. This is a flag only: no run is refused or voided
 on it.
 
+Each run's `manifest.json` also has `backendPeak`: the most client backends
+(connections holding a `max_connections` slot) seen on each node during the
+measured run, counted every 0.5 s from the host's `/proc` by
+`backend_peak.py`. It needs no connection slot, so it still counts a node whose
+slots are all taken (scan-32 at 129 clients, 2 ms). It is recorded only.
+
 A systemd reload changes a running cluster's swap setting. Docker uses the
 systemd cgroup driver on the VM. On 2026-12-20 the 0.1 ms rerun
 (`rtt0.1-20261220T162928Z`, kept and labelled SUPERSEDED, void) stopped when a

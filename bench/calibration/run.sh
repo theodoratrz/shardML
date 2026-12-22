@@ -44,7 +44,8 @@
 # environment record and keeps the record as environment.json, records the RTT before and after each run in its
 # manifest (rttChecks; the after-run figure is recorded only) with each node's memory.swap.max after the run
 # (swapAfterRun, recorded only) and, at the native level, the sanity flag of amendment 12 (rttChecks.nativeSanity,
-# a flag only; rtt_record.py), runs the driver pinned to the driver's cores
+# a flag only; rtt_record.py) and the peak client backends per node over the run (backendPeak, recorded only;
+# backend_peak.py), runs the driver pinned to the driver's cores
 # (taskset), and never calls bench/up.sh (which, without the phase 4 compose override, would recreate the nodes
 # unpinned).
 set -uo pipefail
@@ -175,6 +176,7 @@ set_gucs() { # one ALTER SYSTEM per argument (each must run outside a transactio
 }
 work=$(mktemp -d)
 cleanup() {
+	[[ -n ${peak_pid:-} ]] && kill -TERM "$peak_pid" 2>/dev/null
 	set_gucs "ALTER SYSTEM RESET citus.enable_stat_counters" "ALTER SYSTEM RESET citus.recover_2pc_interval" \
 		"ALTER SYSTEM RESET citus.enable_local_execution" 2>/dev/null
 	psql_db -c "DROP SCHEMA IF EXISTS $SCHEMA CASCADE;" </dev/null >/dev/null 2>&1
@@ -217,6 +219,31 @@ if [[ $local_execution != "$LOCAL_EXEC" ]]; then
 	echo "calibration: citus.enable_local_execution is $local_execution on the cluster, LOCAL_EXEC=$LOCAL_EXEC (amendment 11)" >&2
 	exit 2
 fi
+# peak client backends per node over each measured run (backendPeak, recorded only; backend_peak.py): counted
+# from the host's /proc on the host's cores, so it needs no connection slot and runs nothing on a node's cores
+peak_pid=""
+start_peak() {
+	rm -f "$work/peak.json"
+	[[ $CLUSTER == phase4 ]] || return 0
+	local svc pids="" host_cpus
+	for svc in "${SERVICES[@]}"; do
+		pids+="$svc=$(docker inspect -f '{{.State.Pid}}' "$(compose ps -q "$svc")" 2>/dev/null) "
+	done
+	host_cpus=$(python3 -I -c 'import json, sys; print(json.load(open(sys.argv[1]))["cpus"]["allocation"].get("host") or "")' "$session/environment.json" 2>/dev/null)
+	# shellcheck disable=SC2086 # one argument per node
+	if [[ -n $host_cpus ]] && command -v taskset >/dev/null; then
+		taskset -c "$host_cpus" python3 -I "$CAL/backend_peak.py" sample "$work/peak.json" 0.5 $pids &
+	else
+		python3 -I "$CAL/backend_peak.py" sample "$work/peak.json" 0.5 $pids &
+	fi
+	peak_pid=$!
+}
+stop_peak() {
+	[[ -n $peak_pid ]] || return 0
+	kill -TERM "$peak_pid" 2>/dev/null
+	wait "$peak_pid" 2>/dev/null
+	peak_pid=""
+}
 run_options=(--mode "$MODE" --clients "$CLIENTS" --targets "$TARGETS" --entry "$ENTRY" --schema "$SCHEMA" --prepare-threshold "$PREPARE_THRESHOLD")
 # the node behind each target (mode b: the published worker ports, in order), for counts.py's reference-read check
 target_nodes=""
@@ -281,8 +308,12 @@ for entry in "${BENCHMARKS[@]}"; do
 				"${JAVA[@]}" -jar "$DRIVER" run "${run_options[@]}" --warmup 0 --duration "$WARMUP" --rep "$rep" --out "$work/warmup" "$wl" "$m" \
 					>"$work/warmup.log" 2>&1 || { echo "  FAIL  $label: warm-up run"; tail -3 "$work/warmup.log"; failures=$((failures + 1)); continue; }
 			fi
-			if ! "${JAVA[@]}" -jar "$DRIVER" run "${run_options[@]}" --warmup "$measured_warmup" --duration "$DURATION" --rep "$rep" --out "$session/runs" "$wl" "$m" \
-				>"$work/run.log" 2>"$work/run.err"; then
+			start_peak
+			"${JAVA[@]}" -jar "$DRIVER" run "${run_options[@]}" --warmup "$measured_warmup" --duration "$DURATION" --rep "$rep" --out "$session/runs" "$wl" "$m" \
+				>"$work/run.log" 2>"$work/run.err"
+			run_rc=$?
+			stop_peak
+			if (( run_rc != 0 )); then
 				echo "  FAIL  $label: driver run"; grep -v SHML_0 "$work/run.err" | tail -3; failures=$((failures + 1)); continue
 			fi
 			# the driver snapshots the counters around the measured window into manifest.json (Counters.java)
@@ -298,6 +329,7 @@ for entry in "${BENCHMARKS[@]}"; do
 					swap_after+="$svc=$(compose exec -T "$svc" cat /sys/fs/cgroup/memory.swap.max 2>/dev/null | tr -d '[:space:]') "
 				done
 				python3 -I "$CAL/rtt_record.py" "$dir/manifest.json" "$session/environment.json" "${after:-null}" "$swap_after"
+				python3 -I "$CAL/backend_peak.py" merge "$dir/manifest.json" "$work/peak.json"
 			fi
 			if ! python3 "$CAL/counts.py" --manifest "$dir/manifest.json" --result "$dir/result.json" \
 				--touches "$work/touches.json" --model "$m" --entry "$ENTRY" --clients "$CLIENTS" --label "$label" \
