@@ -4,10 +4,11 @@
     python3 bench/calibration/slot_check.py SESSION_DIR      prints JSON; exit 0 within the cap, 1 over it, 2 no runs
 
 For every measured and diagnostic run under SESSION_DIR (session.py's measured/ and diagnostic/), a run is over
-the cap when any worker's peak client backends (manifest backendPeak) exceed 240 (0.8 of max_connections 300), or
-when a node's Postgres log (SESSION_DIR/docker-logs/, saved by session.py) holds a "too many clients" refusal
-inside the run's measured window (startedAt to finishedAt). A run with no backendPeak is judged on the refusals
-alone and listed as such.
+the cap when a node's Postgres log (SESSION_DIR/docker-logs/, saved by session.py) holds a "too many clients"
+refusal inside the run's window (startedAt to finishedAt), or, for a measured run only, when any worker's peak
+client backends (manifest backendPeak) exceed 240 (0.8 of max_connections 300). Amendment 13 applies the peak to
+measured runs (point 4) and refusals to measured and diagnostic windows (point 6); a diagnostic run's peak is
+reported, not judged. A run with no backendPeak is judged on the refusals alone.
 """
 import datetime
 import json
@@ -34,7 +35,7 @@ def refusals(lines):
     return out
 
 
-def judge(manifest, refusal_times):
+def judge(manifest, refusal_times, peak_counts=True):
     """One run's verdict.
 
     >>> t = lambda s: datetime.datetime.fromisoformat(s)
@@ -49,6 +50,9 @@ def judge(manifest, refusal_times):
     (True, {'worker3': 1})
     >>> judge(dict(m, backendPeak=None), {})["maxWorkerPeak"] is None
     True
+    >>> m["backendPeak"]["peak"]["worker2"] = 269  # a diagnostic run: its peak is reported, not judged
+    >>> r = judge(m, {}, peak_counts=False); r["over"], r["maxWorkerPeak"]
+    (False, 269)
     """
     start = datetime.datetime.fromisoformat(manifest["startedAt"].replace("Z", "+00:00"))
     end = datetime.datetime.fromisoformat(manifest["finishedAt"].replace("Z", "+00:00"))
@@ -57,7 +61,7 @@ def judge(manifest, refusal_times):
     counts = {node: sum(start <= x <= end for x in times) for node, times in refusal_times.items()}
     counts = {k: v for k, v in counts.items() if v}
     return {"maxWorkerPeak": worst, "refusals": counts,
-            "over": bool(counts) or (worst is not None and worst > CAP)}
+            "over": bool(counts) or (peak_counts and worst is not None and worst > CAP)}
 
 
 def main(argv):
@@ -71,11 +75,11 @@ def main(argv):
     runs = []
     for kind in ("measured", "diagnostic"):
         for m in sorted((base / kind).glob("*/runs/**/manifest.json")):
-            v = judge(json.loads(m.read_text()), times)
+            v = judge(json.loads(m.read_text()), times, peak_counts=(kind == "measured"))
             runs.append({"kind": kind, "manifest": str(m.relative_to(base)), **v})
     result = {"cap": CAP, "logsFound": sorted(times), "runs": runs, "over": any(r["over"] for r in runs),
-              "rule": "plan amendment 13, points 4 and 6: a worker's peak client backends above 240, or a "
-                      "\"too many clients\" refusal in a measured or diagnostic window"}
+              "rule": "plan amendment 13, points 4 and 6: a worker's peak client backends above 240 in a measured "
+                      "run, or a \"too many clients\" refusal in a measured or diagnostic window"}
     print(json.dumps(result, indent=2))
     if not runs:
         return 2
