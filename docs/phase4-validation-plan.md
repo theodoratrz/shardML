@@ -1021,3 +1021,38 @@ The threshold and point 4 are as sealed.
     at 142 at native. It would also move scan-64 from 129 to 9 clients at 0.5 ms.
 11. **Cost.** The re-measure session: two re-measures (about 25 min each), two check runs (about 12 min each)
     and any re-measure a check triggers (about 25 min each). About 1.5 to 2.5 VM hours.
+
+### Amendment 14 (2026-12-23): c_stmt_scan in P1's entry-node term; c_bg is a nuisance term
+
+**Timing.** Before any fit and before any validation run. Decided after the P4.0c fitting procedure
+(`docs/p4.0c-fit-procedure.md`, commit `bd32d67`) flagged the gap below, and before the fitting script existed.
+**No fitted value had been computed or read, and no CPU value of any run the fit uses had been read.**
+- **Calibration data seen by then:** the final 0.5 ms, 2 ms and native sessions and the amendment 13 re-measure
+  sessions, through these records only:
+  - throughput, failed transactions and errors;
+  - the count checks, and the model's and the driver's counts per transaction;
+  - entry shares;
+  - RTT records;
+  - backendPeak, refusals in the container logs, swap, systemd reloads and container restarts.
+- **CPU figures quoted earlier in this plan** come only from runs the fit does not use: the smoke run (amendment
+  9, point 4), the void and superseded 0.5 ms sessions (amendments 10 and 11), and the native scan-64 probe's
+  backend counts (amendment 13), which are connection counts, not CPU.
+
+1. **The gap.** Section 1a lists c_stmt_scan, the fixed cost of an unrouted statement, from item 2's fit over the
+   shard count. Its formula for D_n has no term for it. A cost that is fitted and then not used would underprice
+   every statement with a multi-shard step. Leaving it out of the fit would instead push that cost into c_plan
+   and c_shard.
+2. **The change.** D_n's entry term becomes
+   `statements_entry(n) * c_plan + unrouted_statements_entry(n) * c_stmt_scan`,
+   so that
+   `D_n = sum_kinds touches_n,kind * c_kind + statements_entry(n) * c_plan + unrouted_statements_entry(n) * c_stmt_scan + P2PC * participants_n * c_2pc(RTT)`.
+   unrouted_statements_entry(n) is the model's unrouted read and unrouted write statements per transaction that
+   enter through node n. The model already reports it, with no code change (`TouchProfile` `entry_statements`, by
+   kind and node). For example, banking by account has 0.0067 per worker, and banking by customer and both TPC-C
+   layouts have 0. Repartition statements are reported separately by the model and are not changed here.
+3. **c_bg.** The fit has a background term, c_bg (CPU-seconds per second of the measured window, per worker). It
+   separates CPU that does not scale with the operations from the per-operation costs. It is fitted as a nuisance
+   term, reported, and **not part of D_n**.
+4. **Nothing else changes.** The fit is unchanged: section 1a, amendment 12's c_2pc(RTT) = a + b * RTT, and the
+   procedure in `docs/p4.0c-fit-procedure.md`. That procedure now cites this amendment for c_stmt_scan's place in
+   P1.
