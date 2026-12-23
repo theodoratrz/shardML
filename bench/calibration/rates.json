@@ -1,0 +1,328 @@
+{
+ "rule": "plan amendment 16, point 3: r25 = round(0.25 x Xbar), r60 = round(0.60 x Xbar), Xbar the mean committed tx/s of the cell's three measured runs in the P4.0c cells (docs/p4.0c-fit-procedure.md, section 1); clients = that cell's N",
+ "idle": {
+  "workload": "point/point-read",
+  "clients": 3,
+  "rate": 3
+ },
+ "levels": {
+  "0.5": {
+   "point/point-read": {
+    "clients": 18,
+    "plateauTxPerSecond": 4498.9,
+    "rates": [
+     1125,
+     2699
+    ]
+   },
+   "point/point-write": {
+    "clients": 33,
+    "plateauTxPerSecond": 4005.53,
+    "rates": [
+     1001,
+     2403
+    ]
+   },
+   "scan-4/scan": {
+    "clients": 9,
+    "plateauTxPerSecond": 1632.75,
+    "rates": [
+     408,
+     980
+    ]
+   },
+   "scan-8/scan": {
+    "clients": 9,
+    "plateauTxPerSecond": 1194.23,
+    "rates": [
+     299,
+     717
+    ]
+   },
+   "scan-16/scan": {
+    "clients": 9,
+    "plateauTxPerSecond": 772.47,
+    "rates": [
+     193,
+     463
+    ]
+   },
+   "scan-32/scan": {
+    "clients": 9,
+    "plateauTxPerSecond": 406.67,
+    "rates": [
+     102,
+     244
+    ]
+   },
+   "twopc/twopc-1x2": {
+    "clients": 18,
+    "plateauTxPerSecond": 1614.52,
+    "rates": [
+     404,
+     969
+    ]
+   },
+   "twopc/twopc-2": {
+    "clients": 33,
+    "plateauTxPerSecond": 1446.32,
+    "rates": [
+     362,
+     868
+    ]
+   },
+   "twopc/twopc-1x3": {
+    "clients": 9,
+    "plateauTxPerSecond": 1213.37,
+    "rates": [
+     303,
+     728
+    ]
+   },
+   "twopc/twopc-3": {
+    "clients": 18,
+    "plateauTxPerSecond": 1136.34,
+    "rates": [
+     284,
+     682
+    ]
+   },
+   "reference/ref-read": {
+    "clients": 9,
+    "plateauTxPerSecond": 12256.58,
+    "rates": [
+     3064,
+     7354
+    ]
+   },
+   "reference/ref-write": {
+    "clients": 9,
+    "plateauTxPerSecond": 174.89,
+    "rates": [
+     44,
+     105
+    ]
+   },
+   "scan-64/scan": {
+    "clients": 66,
+    "plateauTxPerSecond": 75.62,
+    "rates": [
+     19,
+     45
+    ]
+   }
+  },
+  "2": {
+   "point/point-read": {
+    "clients": 33,
+    "plateauTxPerSecond": 4526.45,
+    "rates": [
+     1132,
+     2716
+    ]
+   },
+   "point/point-write": {
+    "clients": 33,
+    "plateauTxPerSecond": 3804.88,
+    "rates": [
+     951,
+     2283
+    ]
+   },
+   "scan-4/scan": {
+    "clients": 18,
+    "plateauTxPerSecond": 1568.16,
+    "rates": [
+     392,
+     941
+    ]
+   },
+   "scan-8/scan": {
+    "clients": 9,
+    "plateauTxPerSecond": 715.13,
+    "rates": [
+     179,
+     429
+    ]
+   },
+   "scan-16/scan": {
+    "clients": 9,
+    "plateauTxPerSecond": 460.5,
+    "rates": [
+     115,
+     276
+    ]
+   },
+   "scan-64/scan": {
+    "clients": 66,
+    "plateauTxPerSecond": 63.47,
+    "rates": [
+     16,
+     38
+    ]
+   },
+   "twopc/twopc-1x2": {
+    "clients": 9,
+    "plateauTxPerSecond": 1516.55,
+    "rates": [
+     379,
+     910
+    ]
+   },
+   "twopc/twopc-2": {
+    "clients": 33,
+    "plateauTxPerSecond": 1321.8,
+    "rates": [
+     330,
+     793
+    ]
+   },
+   "twopc/twopc-1x3": {
+    "clients": 18,
+    "plateauTxPerSecond": 1201.73,
+    "rates": [
+     300,
+     721
+    ]
+   },
+   "twopc/twopc-3": {
+    "clients": 33,
+    "plateauTxPerSecond": 1071.25,
+    "rates": [
+     268,
+     643
+    ]
+   },
+   "reference/ref-read": {
+    "clients": 9,
+    "plateauTxPerSecond": 11951.41,
+    "rates": [
+     2988,
+     7171
+    ]
+   },
+   "reference/ref-write": {
+    "clients": 9,
+    "plateauTxPerSecond": 81.92,
+    "rates": [
+     20,
+     49
+    ]
+   },
+   "scan-32/scan": {
+    "clients": 66,
+    "plateauTxPerSecond": 86.54,
+    "rates": [
+     22,
+     52
+    ]
+   }
+  },
+  "0": {
+   "point/point-read": {
+    "clients": 18,
+    "plateauTxPerSecond": 5561.67,
+    "rates": [
+     1390,
+     3337
+    ]
+   },
+   "point/point-write": {
+    "clients": 18,
+    "plateauTxPerSecond": 4339.22,
+    "rates": [
+     1085,
+     2604
+    ]
+   },
+   "scan-4/scan": {
+    "clients": 9,
+    "plateauTxPerSecond": 2000.67,
+    "rates": [
+     500,
+     1200
+    ]
+   },
+   "scan-8/scan": {
+    "clients": 9,
+    "plateauTxPerSecond": 1479.2,
+    "rates": [
+     370,
+     888
+    ]
+   },
+   "scan-16/scan": {
+    "clients": 9,
+    "plateauTxPerSecond": 962.07,
+    "rates": [
+     241,
+     577
+    ]
+   },
+   "scan-32/scan": {
+    "clients": 9,
+    "plateauTxPerSecond": 529.99,
+    "rates": [
+     132,
+     318
+    ]
+   },
+   "twopc/twopc-1x2": {
+    "clients": 9,
+    "plateauTxPerSecond": 1849.15,
+    "rates": [
+     462,
+     1109
+    ]
+   },
+   "twopc/twopc-2": {
+    "clients": 18,
+    "plateauTxPerSecond": 1636.33,
+    "rates": [
+     409,
+     982
+    ]
+   },
+   "twopc/twopc-1x3": {
+    "clients": 9,
+    "plateauTxPerSecond": 1377.68,
+    "rates": [
+     344,
+     827
+    ]
+   },
+   "twopc/twopc-3": {
+    "clients": 18,
+    "plateauTxPerSecond": 1262.92,
+    "rates": [
+     316,
+     758
+    ]
+   },
+   "reference/ref-read": {
+    "clients": 9,
+    "plateauTxPerSecond": 12361.75,
+    "rates": [
+     3090,
+     7417
+    ]
+   },
+   "reference/ref-write": {
+    "clients": 9,
+    "plateauTxPerSecond": 267.16,
+    "rates": [
+     67,
+     160
+    ]
+   },
+   "scan-64/scan": {
+    "clients": 66,
+    "plateauTxPerSecond": 81.56,
+    "rates": [
+     20,
+     49
+    ]
+   }
+  }
+ }
+}

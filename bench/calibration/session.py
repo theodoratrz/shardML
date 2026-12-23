@@ -24,6 +24,16 @@ log since the session started into docker-logs/, before anything can recreate th
 amendment 12) the runs whose median RTT over the pairs, before or after the run, lies outside 0.010-0.060 ms are
 counted there too: a flag only, never a reason to refuse or void a run.
 Nothing is fitted here. The cluster is left up; the VM is stopped by whoever started the session.
+
+    python3 bench/calibration/session.py --rtt 0.5 --rates bench/calibration/rates.json
+
+With --rates (plan amendment 16), the session makes the refit's fixed-rate runs instead, open loop, 120 s + 300 s,
+3 repetitions: first the near-idle windows (rates.json "idle": point-read, 3 clients, 3 tx/s), then every workload
+of the level (rates.json "levels", keyed by --rtt) at each of its rates, at its client count. Results go under
+idle/ and fixed-rate/. After every harness call each of its runs is checked: the procedure's checks
+(fit.run_checks: count check, no failed transaction, no counter error, a valid sampler, not emulated, local
+execution on, a 300 s window) and the achieved rate at least 95% of the offered (the driver's achievedPerSecond
+over offeredPerSecond). The session stops at the first failed check or rejected run (fail fast; DONE says STOPPED).
 """
 import argparse
 import datetime
@@ -33,6 +43,9 @@ import pathlib
 import re
 import subprocess
 import sys
+
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+import fit  # noqa: E402  (the procedure's per-run checks)
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 RUN = ROOT / "bench" / "calibration" / "run.sh"
@@ -51,6 +64,74 @@ STEPS = (9, 18, 33, 66, 129)
 WITHIN = 0.03
 REFUSED = 3  # run.sh: the cluster does not verify, after at most one netem retune
 RETUNE_MARK = "netem: only the RTT is off; tuning once more"
+ACHIEVED_MIN = 0.95  # plan amendment 16, point 4
+
+
+def rate_check(result):
+    """Amendment 16, point 4 for one open-loop run: (ok, achieved / offered).
+
+    >>> rate_check({"mode": "open", "throughput": {"offeredPerSecond": 100.0, "achievedPerSecond": 96.0}})
+    (True, 0.96)
+    >>> rate_check({"mode": "open", "throughput": {"offeredPerSecond": 100.0, "achievedPerSecond": 94.9}})
+    (False, 0.949)
+    >>> rate_check({"mode": "closed", "throughput": {}})
+    (False, None)
+    """
+    tp = result.get("throughput") or {}
+    if result.get("mode") != "open" or not tp.get("offeredPerSecond"):
+        return False, None
+    ratio = round(tp["achievedPerSecond"] / tp["offeredPerSecond"], 6)
+    return ratio >= ACHIEVED_MIN, ratio
+
+
+def check_runs(records, window=300):
+    """Every run under a harness records directory: (list of per-run summaries, list of failures).
+
+    A run passes when it passes the procedure's checks (fit.run_checks, local execution on) and rate_check."""
+    runs, failures = [], []
+    manifests = sorted(pathlib.Path(records).glob("runs/**/manifest.json")) if records else []
+    if not manifests:
+        return runs, ["no run recorded"]
+    for m in manifests:
+        d = m.parent
+        if not (d / "counts.json").exists() or not (d / "result.json").exists():
+            failures.append(f"{d.name}: counts.json or result.json missing")
+            continue
+        manifest, counts, result = (json.loads((d / f).read_text()) for f in ("manifest.json", "counts.json", "result.json"))
+        bad = fit.run_checks(manifest, counts, result, "on", window)
+        ok, ratio = rate_check(result)
+        if not ok:
+            bad.append(f"achieved/offered {ratio} under {ACHIEVED_MIN}")
+        tp = result["throughput"]
+        runs.append({"run": str(d.relative_to(ROOT)) if d.is_relative_to(ROOT) else str(d),
+                     "targetRate": result.get("targetRate"), "offeredPerSecond": tp.get("offeredPerSecond"),
+                     "achievedPerSecond": tp.get("achievedPerSecond"), "achievedOverOffered": ratio,
+                     "uniform": manifest["entryShares"]["uniform"],
+                     "maxShareDeviation": manifest["entryShares"]["maxShareDeviation"],
+                     "saturatedNodes": manifest["clusterCpu"].get("saturatedNodes"), "failed": bad})
+        failures += [f"{d.parent.parent.name}/{d.name}: {b}" for b in bad]
+    return runs, failures
+
+
+def rate_steps(rates, rtt, only=""):
+    """The amendment 16 runs of one level, in order: [(label, workload, clients, rate, out subdirectory)].
+
+    >>> r = {"idle": {"workload": "point/point-read", "clients": 3, "rate": 3},
+    ...      "levels": {"0.5": {"scan-4/scan": {"clients": 9, "rates": [408, 980]},
+    ...                         "point/point-read": {"clients": 18, "rates": [1125, 2699]}}}}
+    >>> [s[:4] for s in rate_steps(r, "0.5")]
+    [('idle', 'point/point-read', 3, 3), ('fixed-rate', 'point/point-read', 18, 1125), ('fixed-rate', 'point/point-read', 18, 2699), ('fixed-rate', 'scan-4/scan', 9, 408), ('fixed-rate', 'scan-4/scan', 9, 980)]
+    >>> [s[3] for s in rate_steps(r, "0.5", only="scan")]
+    [3, 408, 980]
+    """
+    level = rates["levels"][rtt]
+    idle = rates["idle"]
+    steps = [("idle", idle["workload"], idle["clients"], idle["rate"], "idle")]
+    for w in WORKLOADS:  # the harness's order
+        if w in level and re.search(only, w):
+            for r in level[w]["rates"]:
+                steps.append(("fixed-rate", w, level[w]["clients"], r, "fixed-rate"))
+    return steps
 
 
 def refusal(output):
@@ -195,20 +276,23 @@ class Session:
         with self.log_file.open("a") as f:
             f.write(line + "\n")
 
-    def harness(self, workload, clients, reps, warmup, duration, out, local_exec="on"):
-        """One run.sh call for one workload; returns (exit code, records directory or None)."""
+    def harness(self, workload, clients, reps, warmup, duration, out, local_exec="on", rate=None):
+        """One run.sh call for one workload; returns (exit code, records directory or None). With a rate, the
+        driver runs open loop at that many transactions per second (amendment 16)."""
         env = dict(os.environ, CLUSTER="phase4", ENTRY="workers", CLIENTS=str(clients), REPS=str(reps),
                    WARMUP=str(warmup), DURATION=str(duration), ONLY=f"^{re.escape(workload)}$", OUT=str(out),
-                   LOCAL_EXEC=local_exec, PREPARE_THRESHOLD="0")
+                   LOCAL_EXEC=local_exec, PREPARE_THRESHOLD="0", MODE="open" if rate else "closed",
+                   RATE=str(rate) if rate else "")
         out.mkdir(parents=True, exist_ok=True)
         with (out / "harness.log").open("a") as log:
             log.write(f"\n### {workload} clients={clients} reps={reps} warmup={warmup} duration={duration}"
-                      f" local_exec={local_exec} prepare_threshold=0\n")
+                      f" local_exec={local_exec} prepare_threshold=0"
+                      + (f" mode=open rate={rate}" if rate else "") + "\n")
             log.flush()
             proc = subprocess.run(["bash", str(RUN)], env=env, cwd=ROOT, stdout=subprocess.PIPE,
                                   stderr=subprocess.STDOUT, text=True)
             log.write(proc.stdout)
-        what = f"{workload} clients {clients} reps {reps} local_exec {local_exec}"
+        what = f"{workload} clients {clients} reps {reps} local_exec {local_exec}" + (f" rate {rate}" if rate else "")
         if RETUNE_MARK in proc.stdout:
             self.retunes += 1
             self.log(f"retune {self.retunes}: netem retuned before {what} (pings only; manifest rttChecks)")
@@ -255,12 +339,35 @@ class Session:
         return failed
 
 
+    def run_rates(self, steps):
+        """Amendment 16's runs, in order; stops at the first failed check or rejected run. Returns the failures."""
+        plan = {"rtt": self.rtt, "amendment": 16, "localExecution": "on", "prepareThreshold": 0, "reps": self.reps,
+                "warmup": 120, "duration": 300, "steps": []}
+        for kind, w, clients, rate, sub in steps:
+            code, records = self.harness(w, clients, self.reps, 120, 300, self.base / sub, rate=rate)
+            runs, failures = check_runs(records)
+            if code != 0:
+                failures.insert(0, f"harness exit {code}")
+            plan["steps"].append({"kind": kind, "workload": w, "clients": clients, "rate": rate,
+                                  "records": (str(records.relative_to(ROOT)) if records.is_relative_to(ROOT)
+                                              else str(records)) if records else None,
+                                  "harnessExit": code, "runs": runs, "failures": failures})
+            (self.base / "plan.json").write_text(json.dumps(plan, indent=2) + "\n")
+            ratios = ", ".join(f"{r['achievedOverOffered']}" for r in runs)
+            self.log(f"{kind} {w} clients {clients} rate {rate}: achieved/offered {ratios}; "
+                     + ("ok" if not failures else "FAILED: " + "; ".join(failures)))
+            if failures:
+                return [f"{w} rate {rate}: " + "; ".join(failures)]
+        return []
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--rtt", required=True, help="netem RTT in ms (0.1, 0.5 or 2)")
     p.add_argument("--only", default="", help="regex over model/workload (a partial session)")
     p.add_argument("--reps", type=int, default=3)
     p.add_argument("--steps", default=",".join(map(str, STEPS)))
+    p.add_argument("--rates", default="", help="amendment 16's fixed-rate runs from this rates.json, not the ladder")
     a = p.parse_args()
     now = datetime.datetime.now(datetime.timezone.utc)
     started = now.strftime("%Y-%m-%d %H:%M:%S UTC")
@@ -269,7 +376,9 @@ def main():
     base.mkdir(parents=True)
     s = Session(a.rtt, base, tuple(int(x) for x in a.steps.split(",")), a.reps)
     commit = subprocess.run(["git", "-C", str(ROOT), "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
-    s.log(f"session rtt {a.rtt} ms, commit {commit}, steps {s.steps}, reps {a.reps}")
+    steps = rate_steps(json.loads(pathlib.Path(a.rates).read_text()), a.rtt, a.only) if a.rates else None
+    s.log(f"session rtt {a.rtt} ms, commit {commit}, " + (f"fixed-rate runs (amendment 16) from {a.rates}: "
+          f"{len(steps)} steps" if steps else f"steps {s.steps}") + f", reps {a.reps}")
     up = subprocess.run([sys.executable, str(CLUSTER), "up", "--rtt", a.rtt], cwd=ROOT,
                         stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
     (base / "cluster-up.log").write_text(up.stdout)
@@ -279,6 +388,17 @@ def main():
         return 1
     s.log("cluster up and verified")
     workloads = [w for w in WORKLOADS if re.search(a.only, w)]
+    if steps:
+        try:
+            failed = s.run_rates(steps)
+        except Aborted as e:
+            failed = [f"ABORTED: {e}"]
+        records = session_records(s, started)
+        summary = ((f"STOPPED: {failed[0]}" if failed else f"{len(steps)} of {len(steps)} steps ok")
+                   + f"; netem retunes before runs: {s.retunes}; {records}")
+        s.log("session done: " + summary)
+        (base / "DONE").write_text(summary + "\n")
+        return 1 if failed else 0
     try:
         failed = s.run(workloads)
     except Aborted as e:

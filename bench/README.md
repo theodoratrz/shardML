@@ -256,6 +256,17 @@ Citus reads reference tables on the coordinator). Results go to
 probe throughputs and chosen counts), `probes/`, `measured/`, `diagnostic/`,
 and `DONE` at the end. `--only REGEX` runs a subset of the workloads.
 
+`--rates bench/calibration/rates.json` replaces the ladder with the refit's
+fixed-rate runs. These are open loop, 120 s + 300 s, 3 repetitions: first
+near-idle windows (point-read, 3 clients, 3 tx/s), then each workload of the
+level at the two rates and the client count listed in `rates.json`. Results go
+under `idle/` and `fixed-rate/`, and `plan.json` records each step's runs.
+
+After each step every run is checked: the fit procedure's checks, plus the
+achieved rate against the arrivals offered in the window (at least 95%). The
+session stops at the first failure, and `DONE` says `STOPPED`.
+`python3 bench/calibration/test_session_rates.py` tests this without a cluster.
+
 Every `up`, `rtt` and `verify` writes an environment record,
 `bench-runs/env/<time>-rtt<RTT>.json` (cpusets, memory limits, netem and the
 tuning that reached the RTT, ping medians per pair, a coordinator → worker
