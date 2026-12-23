@@ -1056,3 +1056,22 @@ The threshold and point 4 are as sealed.
 4. **Nothing else changes.** The fit is unchanged: section 1a, amendment 12's c_2pc(RTT) = a + b * RTT, and the
    procedure in `docs/p4.0c-fit-procedure.md`. That procedure now cites this amendment for c_stmt_scan's place in
    P1.
+
+### Amendment 15 (2026-12-23): the 0.5 ms session's RTT is one check per cell
+
+**Timing.** Decided before the P4.0c fit ran. It was recorded in the fitting procedure in commit `cc36414`, before
+the fitting script was committed (`4b8548a`), and before any fitted value was computed or any CPU value of a fitted
+run was read. The fit then ran once with it (output committed in `19a63bd`). This amendment puts it in the plan.
+
+1. **What amendment 12, point 4 assumed.** It says the 0.5 ms redo (`rtt0.5-20261218T205523Z`) "predates the
+   after-run record, so its runs use their pre-run median only". The redo has no per-run RTT record of either
+   kind. Its runs have no `rttChecks`.
+2. **What there is.** Before each cell's first repetition the harness verified the cluster, including a median
+   ping over the six pairs. That check is kept as the cell's `environment.json` (`ping`) and in
+   `measured/harness.log`: 14 checks, one per cell.
+3. **The rule.** For the redo, RTT_r is the median over the six pairs of that cell's check, the same value for all
+   three repetitions of the cell. Every other run, the 0.5 ms scan-64 re-measure included, keeps amendment 12's
+   rule (the mean of its own pre-run and post-run medians).
+4. **Effect.** The redo's per-cell values range from 0.493 to 0.515 ms. Within a cell, the variation between
+   repetitions that a per-run record would have shown is not available. The c_2pc slope b is fitted across the
+   three levels, about 0.02, 0.5 and 2 ms apart, so this affects it far less than the level differences do.
