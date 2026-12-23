@@ -397,3 +397,11 @@ not the replicated writes on every worker.
 - Citus is the only target; Vitess is not supported.
 - Query patterns are declared manually and must be kept in sync with application code.
 - The cost model (in progress, `io.shardml.cost`) models hash-distributed and reference tables only. A workload statement on a table the layout does not distribute (a local, coordinator-only table) is rejected, not modelled. Shard keys must be `SMALLINT`, `INTEGER`/`SERIAL` or `BIGINT`/`BIGSERIAL`, the types whose Citus hash it reproduces.
+
+## License
+
+MIT. See [LICENSE](LICENSE).
+
+## Citation
+
+If you use ShardML in your work, please cite it using [CITATION.cff](CITATION.cff) (GitHub's "Cite this repository" button reads it).

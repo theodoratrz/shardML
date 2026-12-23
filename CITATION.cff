@@ -1,0 +1,17 @@
+cff-version: 1.2.0
+message: "If you use ShardML, please cite it as below."
+type: software
+title: "ShardML: a modelling language for distributed data layout"
+abstract: "ShardML declares how a schema is sharded across a Citus/PostgreSQL cluster, validates the design, and generates deployable configuration."
+authors:
+  - family-names: Troizi
+    given-names: Theodora
+repository-code: "https://github.com/theodoratrz/shardML"
+license: MIT
+version: 1.0.0-SNAPSHOT
+keywords:
+  - sharding
+  - Citus
+  - PostgreSQL
+  - domain-specific language
+  - Xtext
