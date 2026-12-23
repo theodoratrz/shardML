@@ -165,6 +165,12 @@ measured run, counted every 0.5 s from the host's `/proc` by
 `backend_peak.py`. It needs no connection slot, so it still counts a node whose
 slots are all taken (scan-32 at 129 clients, 2 ms). It is recorded only.
 
+At the end of a session (or an abort), `session.py` saves every cluster
+container's log since the session started into `docker-logs/` in the session
+directory. The Postgres logs, with any "too many clients" refusals, live only
+in the containers' Docker logs, which go when the containers are recreated; the
+0.5 ms session's were lost that way. Recorded only.
+
 A systemd reload changes a running cluster's swap setting. Docker uses the
 systemd cgroup driver on the VM. On 2026-12-20 the 0.1 ms rerun
 (`rtt0.1-20261220T162928Z`, kept and labelled SUPERSEDED, void) stopped when a

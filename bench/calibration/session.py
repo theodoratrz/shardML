@@ -19,7 +19,8 @@ refused after that (run.sh exit 3) aborts the session at once (fail fast; DONE s
 counted in progress.log and DONE; each run's manifest records its RTT before and after the run (rttChecks) and
 each node's memory.swap.max after it (swapAfterRun). At the end (or an abort) the session records, recorded only,
 the systemd "Reloading requested" journal lines of its window (systemd-reloads.log) and the runs whose swap
-setting was not 0 afterwards; both are counted in progress.log and DONE. At the native level (--rtt 0, plan
+setting was not 0 afterwards; both are counted in progress.log and DONE. It also saves every cluster container's
+log since the session started into docker-logs/, before anything can recreate the containers. At the native level (--rtt 0, plan
 amendment 12) the runs whose median RTT over the pairs, before or after the run, lies outside 0.010-0.060 ms are
 counted there too: a flag only, never a reason to refuse or void a run.
 Nothing is fitted here. The cluster is left up; the VM is stopped by whoever started the session.
@@ -109,8 +110,35 @@ def native_flagged(base):
     return flagged, total
 
 
+def container_names(ps_output):
+    """The cluster's container names from `docker ps -a --format {{.Names}}`.
+
+    >>> container_names("shardml-bench-worker1-1 other shardml-bench-coordinator-1")
+    ['shardml-bench-coordinator-1', 'shardml-bench-worker1-1']
+    """
+    return sorted(n for n in ps_output.split() if n.startswith("shardml-bench-"))
+
+
+def save_docker_logs(s, started):
+    """Every cluster container's log since the session started into docker-logs/ (recorded only): the Postgres
+    logs, "too many clients" refusals included, are lost when the containers are recreated."""
+    since = datetime.datetime.strptime(started, "%Y-%m-%d %H:%M:%S UTC").strftime("%Y-%m-%dT%H:%M:%SZ")
+    names = container_names(subprocess.run(["docker", "ps", "-a", "--format", "{{.Names}}"],
+                                           capture_output=True, text=True).stdout)
+    out = s.base / "docker-logs"
+    out.mkdir(exist_ok=True)
+    saved = 0
+    for name in names:
+        with (out / f"{name}.log").open("w") as f:
+            saved += subprocess.run(["docker", "logs", "--timestamps", "--since", since, name], stdout=f,
+                                    stderr=subprocess.STDOUT).returncode == 0
+    return saved, len(names)
+
+
 def session_records(s, started):
-    """The session's own records, recorded only: systemd reload requests in its window, swap after its runs."""
+    """The session's own records, recorded only: systemd reload requests in its window, swap after its runs,
+    and every container's log (docker-logs/)."""
+    logs_saved, containers = save_docker_logs(s, started)
     j = subprocess.run(["sudo", "-n", "journalctl", "--since", started, "--no-pager", "-o", "short-iso"],
                        capture_output=True, text=True)
     lines = [l for l in j.stdout.splitlines() if "Reloading requested" in l]
@@ -118,7 +146,8 @@ def session_records(s, started):
     bad, total = swap_not_zero(s.base)
     text = (f"recorded only: systemd reload requests in the session window {len(lines)}"
             + ("" if j.returncode == 0 else " (journal not readable)")
-            + f"; runs with memory.swap.max not 0 after the run {bad} of {total}")
+            + f"; runs with memory.swap.max not 0 after the run {bad} of {total}"
+            + f"; container logs saved {logs_saved} of {containers}")
     flagged, checked = native_flagged(s.base)
     if checked:
         text += f"; native RTT outside 0.010-0.060 ms (flag only) {flagged} of {checked} runs"
