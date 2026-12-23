@@ -1,0 +1,187 @@
+P4.0c fit (docs/p4.0c-fit-procedure.md)
+
+parameter           value      95% low     95% high  unit
+c_bg               0.4631       0.4599       0.4661  CPU-seconds per second
+c_read           263.1330     259.9172     266.0108  CPU-microseconds per operation
+c_write          166.6512     164.4454     168.8116  CPU-microseconds per operation
+c_shard          100.0483      98.4474     101.9292  CPU-microseconds per operation
+c_stmt_scan      146.5114     136.8800     154.6598  CPU-microseconds per operation
+c_ref_read        88.9376      85.0139      92.4127  CPU-microseconds per operation
+c_ref_write        0.0000       0.0000       0.0000  CPU-microseconds per operation
+c_plan            31.9885      27.9367      36.5055  CPU-microseconds per operation
+a_2pc            142.2112     136.0373     148.3567  CPU-microseconds per operation
+b_2pc             34.3057      27.2712      43.2215  CPU-microseconds per participant per ms of RTT
+
+rows fitted: 351; resamples 10000, seed 1
+native median RTT: 0.0203 ms; RTT range by level: {'0.5': [0.49324999999999997, 0.5145], '2': [2.0225, 2.035], 'native': [0.019, 0.023625]}
+RTT sources: ["cell's pre-run check", 'pre and post']
+
+residuals by level (CPU-seconds over the window; ratio = residual / measured)
+  0.5          rows  117  mean    4.645  rms   48.312  mean ratio -0.1075  max |ratio| 1.6486
+  2            rows  117  mean   -1.777  rms   68.537  mean ratio -0.3190  max |ratio| 3.1859
+  native       rows  117  mean   -2.868  rms   44.739  mean ratio -0.0712  max |ratio| 0.9349
+
+residuals by workload (CPU-seconds over the window; ratio = residual / measured)
+  point-read   rows   27  mean    0.984  rms    9.308  mean ratio  0.0041  max |ratio| 0.0538
+  point-write  rows   27  mean   58.633  rms   59.248  mean ratio  0.2104  max |ratio| 0.2492
+  ref-read     rows   27  mean    0.036  rms    2.079  mean ratio  0.0001  max |ratio| 0.0152
+  ref-write    rows   27  mean  -88.851  rms   90.317  mean ratio -1.7874  max |ratio| 3.1859
+  scan-16      rows   27  mean  -35.966  rms   41.649  mean ratio -0.1891  max |ratio| 0.4457
+  scan-32      rows   27  mean   24.741  rms   77.692  mean ratio  0.0789  max |ratio| 0.4373
+  scan-4       rows   27  mean   17.753  rms   19.270  mean ratio  0.0691  max |ratio| 0.1003
+  scan-64      rows   27  mean  110.791  rms  110.899  mean ratio  0.3716  max |ratio| 0.4010
+  scan-8       rows   27  mean  -17.690  rms   35.559  mean ratio -0.1264  max |ratio| 0.4621
+  twopc-1x2    rows   27  mean  -44.707  rms   50.261  mean ratio -0.4969  max |ratio| 1.4389
+  twopc-1x3    rows   27  mean  -47.507  rms   49.171  mean ratio -0.3819  max |ratio| 0.7291
+  twopc-2      rows   27  mean    4.273  rms   19.780  mean ratio  0.0297  max |ratio| 0.2355
+  twopc-3      rows   27  mean   17.509  rms   18.563  mean ratio  0.0614  max |ratio| 0.0998
+
+residuals by worker (CPU-seconds over the window; ratio = residual / measured)
+  worker1      rows  117  mean    0.741  rms   52.990  mean ratio -0.1074  max |ratio| 2.7488
+  worker2      rows  117  mean   -2.071  rms   55.478  mean ratio -0.2018  max |ratio| 3.1859
+  worker3      rows  117  mean    1.329  rms   56.101  mean ratio -0.1884  max |ratio| 3.1805
+
+2PC rows' residuals by level (CPU-seconds over the window; ratio = residual / measured)
+  0.5          rows   24  mean  -24.861  rms   56.249  mean ratio -0.5472  max |ratio| 1.6486
+  2            rows   24  mean  -37.588  rms   67.231  mean ratio -1.1067  max |ratio| 3.1859
+  native       rows   24  mean  -22.163  rms   44.445  mean ratio -0.3032  max |ratio| 0.9349
+
+non-uniform fitted runs: 38
+  twopc-1x2 @ 0.5 ms, 18 clients rep 1: 0.0328
+  twopc-1x2 @ 0.5 ms, 18 clients rep 2: 0.0324
+  twopc-1x2 @ 0.5 ms, 18 clients rep 3: 0.0370
+  twopc-2 @ 0.5 ms, 33 clients rep 1: 0.0457
+  twopc-2 @ 0.5 ms, 33 clients rep 2: 0.0463
+  twopc-2 @ 0.5 ms, 33 clients rep 3: 0.0466
+  twopc-1x3 @ 0.5 ms, 9 clients rep 1: 0.0913
+  twopc-1x3 @ 0.5 ms, 9 clients rep 2: 0.0905
+  twopc-1x3 @ 0.5 ms, 9 clients rep 3: 0.0905
+  scan-64 @ 0.5 ms, 66 clients rep 1: 0.0345
+  scan-64 @ 0.5 ms, 66 clients rep 2: 0.0454
+  scan-64 @ 0.5 ms, 66 clients rep 3: 0.0317
+  scan-4 @ 2 ms, 18 clients rep 1: 0.0407
+  scan-4 @ 2 ms, 18 clients rep 2: 0.0407
+  scan-4 @ 2 ms, 18 clients rep 3: 0.0407
+  scan-16 @ 2 ms, 9 clients rep 1: 0.0236
+  scan-16 @ 2 ms, 9 clients rep 2: 0.0237
+  scan-16 @ 2 ms, 9 clients rep 3: 0.0234
+  twopc-1x2 @ 2 ms, 9 clients rep 1: 0.3400
+  twopc-1x2 @ 2 ms, 9 clients rep 2: 0.3407
+  twopc-1x2 @ 2 ms, 9 clients rep 3: 0.3418
+  twopc-1x3 @ 2 ms, 18 clients rep 1: 0.1809
+  twopc-1x3 @ 2 ms, 18 clients rep 2: 0.1839
+  twopc-1x3 @ 2 ms, 18 clients rep 3: 0.1687
+  scan-4 @ native, 9 clients rep 1: 0.0366
+  scan-4 @ native, 9 clients rep 2: 0.0374
+  scan-4 @ native, 9 clients rep 3: 0.0375
+  scan-8 @ native, 9 clients rep 1: 0.0318
+  scan-8 @ native, 9 clients rep 2: 0.0306
+  scan-8 @ native, 9 clients rep 3: 0.0319
+  twopc-1x2 @ native, 9 clients rep 1: 0.0252
+  twopc-1x2 @ native, 9 clients rep 2: 0.0245
+  twopc-1x2 @ native, 9 clients rep 3: 0.0240
+  twopc-2 @ native, 18 clients rep 1: 0.0388
+  twopc-2 @ native, 18 clients rep 2: 0.0384
+  twopc-2 @ native, 18 clients rep 3: 0.0384
+  scan-64 @ native, 66 clients rep 2: 0.0225
+  scan-64 @ native, 66 clients rep 3: 0.0208
+
+local (measured, on) versus remote (diagnostic, off): CPU-ms per transaction, summed over workers
+  point-read @ 0.5 ms, 18 clients          diag    0.753  measured    0.625  ratio 1.205 (1.197-1.212)
+  point-write @ 0.5 ms, 33 clients         diag    0.901  measured    0.720  ratio 1.252 (1.239-1.262)
+  scan-4 @ 0.5 ms, 9 clients               diag    2.022  measured    1.565  ratio 1.292 (1.283-1.308)
+  scan-8 @ 0.5 ms, 9 clients               diag    2.858  measured    2.227  ratio 1.284 (1.271-1.303)
+  scan-16 @ 0.5 ms, 9 clients              diag    4.354  measured    3.405  ratio 1.279 (1.273-1.291)
+  scan-32 @ 0.5 ms, 9 clients              diag    9.362  measured    6.497  ratio 1.441 (1.343-1.507)
+  twopc-1x2 @ 0.5 ms, 18 clients           diag    1.249  measured    1.065  ratio 1.173 (1.135-1.231)
+  twopc-2 @ 0.5 ms, 33 clients             diag    2.344  measured    1.785  ratio 1.313 (1.278-1.339)
+  twopc-1x3 @ 0.5 ms, 9 clients            diag    1.672  measured    1.341  ratio 1.247 (1.239-1.255)
+  twopc-3 @ 0.5 ms, 18 clients             diag    3.178  measured    2.461  ratio 1.291 (1.277-1.319)
+  ref-write @ 0.5 ms, 9 clients            diag    4.081  measured    3.332  ratio 1.225 (1.205-1.237)
+  ref-join @ 0.5 ms, 18 clients            diag    0.931  measured    0.796  ratio 1.171 (1.165-1.177)
+  scan-64 @ 0.5 ms, 66 clients             diag   58.423  measured   39.468  ratio 1.480 (1.443-1.500)
+  point-read @ 2 ms, 33 clients            diag    0.752  measured    0.612  ratio 1.229 (1.226-1.232)
+  point-write @ 2 ms, 33 clients           diag    0.861  measured    0.712  ratio 1.209 (1.208-1.209)
+  scan-4 @ 2 ms, 18 clients                diag    3.458  measured    1.543  ratio 2.242 (2.239-2.244)
+  scan-8 @ 2 ms, 9 clients                 diag    2.634  measured    2.079  ratio 1.267 (1.265-1.269)
+  scan-16 @ 2 ms, 9 clients                diag    5.377  measured    3.414  ratio 1.575 (1.560-1.603)
+  scan-64 @ 2 ms, 66 clients               diag   66.350  measured   46.997  ratio 1.412 (1.354-1.498)
+  twopc-1x2 @ 2 ms, 9 clients              diag    1.209  measured    0.880  ratio 1.374 (1.364-1.384)
+  twopc-2 @ 2 ms, 33 clients               diag    2.280  measured    1.821  ratio 1.252 (1.202-1.283)
+  twopc-1x3 @ 2 ms, 18 clients             diag    1.967  measured    1.318  ratio 1.492 (1.353-1.583)
+  twopc-3 @ 2 ms, 33 clients               diag    3.739  measured    2.674  ratio 1.399 (1.305-1.461)
+  ref-write @ 2 ms, 9 clients              diag    5.335  measured    4.445  ratio 1.200 (1.160-1.235)
+  ref-join @ 2 ms, 33 clients              diag    1.014  measured    0.855  ratio 1.186 (1.162-1.199)
+  scan-32 @ 2 ms, 66 clients               diag   61.162  measured   34.169  ratio 1.790 (1.784-1.802)
+  point-read @ native, 18 clients          diag    0.648  measured    0.525  ratio 1.235 (1.230-1.238)
+  point-write @ native, 18 clients         diag    0.763  measured    0.633  ratio 1.205 (1.200-1.211)
+  scan-4 @ native, 9 clients               diag    1.639  measured    1.368  ratio 1.198 (1.194-1.202)
+  scan-8 @ native, 9 clients               diag    2.279  measured    1.899  ratio 1.200 (1.197-1.206)
+  scan-16 @ native, 9 clients              diag    3.662  measured    2.902  ratio 1.262 (1.259-1.263)
+  scan-32 @ native, 9 clients              diag    7.201  measured    5.240  ratio 1.374 (1.358-1.385)
+  twopc-1x2 @ native, 9 clients            diag    1.153  measured    0.949  ratio 1.216 (1.193-1.234)
+  twopc-2 @ native, 18 clients             diag    1.949  measured    1.558  ratio 1.251 (1.231-1.273)
+  twopc-1x3 @ native, 9 clients            diag    1.589  measured    1.306  ratio 1.217 (1.207-1.227)
+  twopc-3 @ native, 18 clients             diag    2.866  measured    2.274  ratio 1.260 (1.238-1.289)
+  ref-write @ native, 9 clients            diag    3.682  measured    3.080  ratio 1.195 (1.180-1.227)
+  ref-join @ native, 18 clients            diag    0.864  measured    0.719  ratio 1.200 (1.195-1.204)
+  scan-64 @ native, 66 clients             diag   46.805  measured   36.574  ratio 1.280 (1.278-1.281)
+
+ref-join (not fitted): CPU-ms per transaction per worker, measured / fit equation / D_n
+  ref-join @ 0.5 ms, 18 clients        worker1    0.267 /   0.321 /   0.191
+  ref-join @ 0.5 ms, 18 clients        worker2    0.267 /   0.322 /   0.192
+  ref-join @ 0.5 ms, 18 clients        worker3    0.261 /   0.305 /   0.175
+  ref-join @ 2 ms, 33 clients          worker1    0.288 /   0.330 /   0.191
+  ref-join @ 2 ms, 33 clients          worker2    0.287 /   0.331 /   0.192
+  ref-join @ 2 ms, 33 clients          worker3    0.279 /   0.314 /   0.175
+  ref-join @ native, 18 clients        worker1    0.241 /   0.306 /   0.191
+  ref-join @ native, 18 clients        worker2    0.241 /   0.306 /   0.192
+  ref-join @ native, 18 clients        worker3    0.238 /   0.290 /   0.175
+
+coordinator CPU-ms per transaction (reps)
+  point-read @ 0.5 ms, 18 clients          0.0096 0.0095 0.0097
+  point-write @ 0.5 ms, 33 clients         0.0108 0.0105 0.0106
+  scan-4 @ 0.5 ms, 9 clients               0.0265 0.0259 0.0269
+  scan-8 @ 0.5 ms, 9 clients               0.0364 0.0351 0.0367
+  scan-16 @ 0.5 ms, 9 clients              0.0548 0.0557 0.0559
+  scan-32 @ 0.5 ms, 9 clients              0.1031 0.1168 0.1026
+  twopc-1x2 @ 0.5 ms, 18 clients           0.0275 0.0271 0.0246
+  twopc-2 @ 0.5 ms, 33 clients             0.0296 0.0309 0.0293
+  twopc-1x3 @ 0.5 ms, 9 clients            0.0347 0.0343 0.0339
+  twopc-3 @ 0.5 ms, 18 clients             0.0368 0.0379 0.0375
+  ref-read @ 0.5 ms, 9 clients             0.0035 0.0034 0.0034
+  ref-write @ 0.5 ms, 9 clients            0.8246 0.8138 0.8370
+  ref-join @ 0.5 ms, 18 clients            0.0117 0.0118 0.0117
+  scan-64 @ 0.5 ms, 66 clients             0.5205 0.5184 0.5331
+  point-read @ 2 ms, 33 clients            0.0090 0.0091 0.0091
+  point-write @ 2 ms, 33 clients           0.0108 0.0109 0.0108
+  scan-4 @ 2 ms, 18 clients                0.0264 0.0262 0.0263
+  scan-8 @ 2 ms, 9 clients                 0.0571 0.0573 0.0573
+  scan-16 @ 2 ms, 9 clients                0.0887 0.0901 0.0906
+  scan-64 @ 2 ms, 66 clients               0.6578 0.5883 0.6419
+  twopc-1x2 @ 2 ms, 9 clients              0.0279 0.0278 0.0275
+  twopc-2 @ 2 ms, 33 clients               0.0347 0.0315 0.0312
+  twopc-1x3 @ 2 ms, 18 clients             0.0333 0.0325 0.0404
+  twopc-3 @ 2 ms, 33 clients               0.0390 0.0379 0.0432
+  ref-read @ 2 ms, 9 clients               0.0036 0.0036 0.0036
+  ref-write @ 2 ms, 9 clients              1.1682 1.1315 1.2021
+  ref-join @ 2 ms, 33 clients              0.0126 0.0130 0.0125
+  scan-32 @ 2 ms, 66 clients               0.4606 0.4658 0.4704
+  point-read @ native, 18 clients          0.0074 0.0074 0.0075
+  point-write @ native, 18 clients         0.0096 0.0098 0.0097
+  scan-4 @ native, 9 clients               0.0209 0.0211 0.0208
+  scan-8 @ native, 9 clients               0.0283 0.0285 0.0283
+  scan-16 @ native, 9 clients              0.0440 0.0434 0.0436
+  scan-32 @ native, 9 clients              0.0786 0.0793 0.0809
+  twopc-1x2 @ native, 9 clients            0.0232 0.0223 0.0221
+  twopc-2 @ native, 18 clients             0.0258 0.0262 0.0267
+  twopc-1x3 @ native, 9 clients            0.0310 0.0301 0.0304
+  twopc-3 @ native, 18 clients             0.0332 0.0342 0.0347
+  ref-read @ native, 9 clients             0.0034 0.0034 0.0034
+  ref-write @ native, 9 clients            0.7779 0.7487 0.7415
+  ref-join @ native, 18 clients            0.0104 0.0103 0.0105
+  scan-64 @ native, 66 clients             0.4994 0.4998 0.4933
+
+checks:
+  ok   labels: no listed session RECORD or wholly superseded, no listed cell superseded
+  ok   42 cells, 3 measured runs each, every run passing section 1's checks
