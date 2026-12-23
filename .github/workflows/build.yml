@@ -32,6 +32,8 @@ jobs:
           python3 -I -m doctest bench/calibration/rtt_record.py
           python3 -I -m doctest bench/calibration/backend_peak.py
           python3 -I -m doctest bench/calibration/slot_check.py
+          python3 -I -m doctest bench/calibration/fit.py
+          python3 -I bench/calibration/test_fit.py
 
       # Regenerates the committed example output with the freshly built CLI.
       - name: Generate examples

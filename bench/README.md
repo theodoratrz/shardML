@@ -272,6 +272,17 @@ Nothing measured on a laptop is a result.
 `python3 bench/phase4/test_cluster.py` tests the allocation, the netem script and
 the parsing without Docker.
 
+The calibration fit (P4.0c) runs on the Mac, on the fetched sessions:
+
+```sh
+python3 bench/calibration/fit.py bench-runs/vm/calibration bench-runs/fit-<time>
+```
+
+It reads exactly the cells listed in `docs/p4.0c-fit-procedure.md`, and stops
+without fitting (exit 1) if any check there fails. It writes `fit.json` and
+`fit.txt`. It needs plain Python 3 and no packages, and runs in a few seconds.
+`python3 bench/calibration/test_fit.py` tests it on synthetic data.
+
 ### Dry run in a codespace
 
 Before the VM, the cluster script can be tried on native x86 for free in a
