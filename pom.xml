@@ -11,6 +11,21 @@
 
     <name>ShardML (parent)</name>
     <description>Standalone build for the ShardML sharding DSL: Xtext runtime, tests and CLI.</description>
+    <url>https://github.com/theodoratrz/shardML</url>
+
+    <licenses>
+        <license>
+            <name>MIT License</name>
+            <url>https://opensource.org/licenses/MIT</url>
+            <distribution>repo</distribution>
+        </license>
+    </licenses>
+
+    <developers>
+        <developer>
+            <name>Theodora Troizi</name>
+        </developer>
+    </developers>
 
     <modules>
         <module>shardml</module>
