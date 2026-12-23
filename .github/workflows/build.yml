@@ -31,6 +31,7 @@ jobs:
           python3 -I -m doctest bench/phase4/leak_gate.py
           python3 -I -m doctest bench/calibration/rtt_record.py
           python3 -I -m doctest bench/calibration/backend_peak.py
+          python3 -I -m doctest bench/calibration/slot_check.py
 
       # Regenerates the committed example output with the freshly built CLI.
       - name: Generate examples
