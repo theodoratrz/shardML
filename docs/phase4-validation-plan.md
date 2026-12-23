@@ -1075,3 +1075,91 @@ run was read. The fit then ran once with it (output committed in `19a63bd`). Thi
 4. **Effect.** The redo's per-cell values range from 0.493 to 0.515 ms. Within a cell, the variation between
    repetitions that a per-run record would have shown is not available. The c_2pc slope b is fitted across the
    three levels, about 0.02, 0.5 and 2 ms apart, so this affects it far less than the level differences do.
+
+### Amendment 16 (2026-12-24): the one refit of section 4.3, from fixed-rate runs and measured background
+
+**Timing.** Before any run under it and before any validation run (none has started). Written after the first
+P4.0c fit (`19a63bd`) and after a post-fit exploratory look at the existing runs. Point 10 lists everything seen.
+This is the single refit section 4.3 allows. It uses microbenchmarks only, and P4.0c (parameters and predicted
+ranking table) is repeated from it before the first validation run.
+
+1. **Why.** The first fit's background term, c_bg = 0.463 CPU-seconds per second per worker, cannot be physical:
+   - workers ran at 0.12 to 0.13 CPU-seconds per second in ref-write at 2 ms, and at 0.20 on twopc-1x2's statement-only
+     workers;
+   - the coordinator, which does no query work in mode (b), used 0.041 to 0.044 in every workload but ref-write.
+
+   With the workers near saturation in most cells, the intercept absorbed saturation, not background, and pushed
+   c_ref_write to 0. **The first fit stays committed and is reported alongside the refit, always.**
+2. **What changes, and what does not.**
+   - **Replaced:** amendment 9, point 3 (P1 fitted from closed-loop runs only) and amendment 12, point 4 (one set of
+     costs shared across the levels, with c_2pc = a + b * RTT).
+   - **Unchanged:**
+     - section 1a's D_n with amendment 14's c_stmt_scan term;
+     - section 1a's X = min_n cores_n / D_n;
+     - the procedure's regressors and their sources (`docs/p4.0c-fit-procedure.md`, section 2: the model's
+       per-transaction counts, and the driver's observed entry counts for E_n, F_n and Q_n);
+     - non-uniform runs kept and listed;
+     - ref-join reported, not fitted.
+3. **New data, at each RTT level** (native, 0.5 ms, 2 ms), with local execution on, unnamed statements, mode (b),
+   120 s warm-up and 300 s measured, and 3 repetitions. No probes and no diagnostic runs.
+   - **Near-idle windows:** point-read, open loop, 3 clients, 3 tx/s.
+   - **Fixed-rate runs:** each of the 13 fitted workloads (all but ref-join) at two offered rates,
+     r25 = round(0.25 X) and r60 = round(0.60 X) tx/s.
+     - X is the mean committed tx/s of the cell's three measured runs among the P4.0c cells (procedure, section 1).
+     - The client count is that cell's N.
+     - The rates are fixed in `bench/calibration/rates.json`, committed before any run.
+4. **Open loop before the redesign, below saturation only.**
+   - **Why it is allowed:** each client follows its own Poisson schedule at r / N and enters through worker i mod 3
+     (N is a multiple of 3), so the offered entry shares are 1/3 by construction. Amendment 4's redesign concerns
+     loads where clients fall behind their schedule, which these runs are chosen to avoid.
+   - **Rejection:** a run is rejected when its achieved rate (committed transactions per second in the measured
+     window) is under 95% of its offered rate. The offered rate is the arrivals its schedule placed in the window,
+     the driver's `offeredPerSecond`.
+   - **Other checks:** every run must also pass the procedure's checks (count check, no failed transaction, no
+     counter error, a valid CPU sampler, not emulated, local execution on, a 300 s window).
+   - **Fail fast:** a session stops at its first rejected run or failed check. Nothing from a rejected run is
+     fitted.
+5. **Background is measured and subtracted, not fitted.**
+   - b_n,L, for worker n at level L, is the mean over the three near-idle repetitions of n's CPU-seconds over the
+     window, divided by the window's seconds. The coordinator's is recorded the same way.
+   - It includes the harness's CPU sampler, which every run has, and the work of 3 point reads per second, which is
+     not removed.
+   - Every row used below, fitted or reported, has b_n,L × window seconds subtracted from its CPU-seconds.
+   - b is not part of D_n (amendment 14, point 3).
+6. **The fit, per level.**
+   - **Rows:** for each level separately, non-negative least squares over the fixed-rate rows of that level only:
+     13 workloads, 2 rates, 3 repetitions and 3 workers, so 234 rows.
+   - **Costs:** c_read, c_write, c_shard, c_stmt_scan, c_ref_read, c_ref_write, c_plan, and c_2pc (CPU per 2PC
+     participant). There is no background term and no RTT product.
+   - **Bootstrap:** 10,000 resamples, seed 1, over repetitions within each workload and rate.
+   - **What it gives:** one parameter set per level.
+   - **Predictions at a level:** they use that level's set. At native, the primary prediction (amendment 12, point
+     5) uses the native set. The secondary prediction at each validation run's own RTT has no RTT covariate left to
+     use, so it is dropped. Each native run's RTT is still recorded and reported.
+7. **The closed-loop calibration runs** (the 39 fitted cells of the first fit) are not fitted. Each one's
+   background-subtracted CPU is reported against the refit's prediction for it, with residuals and ratios by
+   workload and level.
+8. **Adequacy, fixed now.**
+   - **Measure:** for each workload at each level, over its fixed-rate rows, sum |y − ŷ| / sum y must be at most
+     0.20, where y is the background-subtracted CPU-seconds and ŷ the refit's value.
+   - **The test:** all 39 workload-level pairs must pass. Every pair's value is reported.
+   - **If any fails:** there is no second refit. The failing pairs and their values are reported, and P1's
+     parameters are frozen at this refit, with the failure reported alongside them and the first fit.
+9. **The fitting script** implements this amendment and is committed before it is run on the new data. Section 4.3's
+   ranking-table rule and the freeze after the first validation run are unchanged.
+10. **What had been seen before this was written:**
+    - **From the first fit (`19a63bd`):** every fitted value and interval; the residual summaries by level, workload
+      and worker; the 2PC rows' residuals; the local-versus-remote comparison; ref-join; the coordinator's CPU per
+      transaction; the native median RTT (0.0203 ms); and the non-uniform list.
+    - **From the post-fit exploratory look:** CPU-ms per transaction per worker against client count, throughput
+      and worker utilisation, for every probe and measured run of the fitted sessions, and the coordinator's
+      CPU-seconds per second in the measured runs. That look found:
+      - CPU per transaction roughly constant up to the plateau within a level;
+      - rising past saturation, by 15 to 30% for single-shard workloads and 5 to 7 times for the 4- to 32-shard
+        scans;
+      - falling with clients for scan-64;
+      - higher at 0.5 and 2 ms than at native for the point workloads (point-read 0.52, 0.62 and 0.61 ms);
+      - the background bounds of point 1.
+    - **Not yet seen:** no run of the new kind has been made.
+11. **Cost.** At each level: the near-idle windows (3 × 7 min), 78 fixed-rate runs (7 min each) and setup, about
+    10 VM hours. About 30 VM hours for the three levels, run one level per session.
