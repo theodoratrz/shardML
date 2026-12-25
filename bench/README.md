@@ -266,6 +266,8 @@ After each step every run is checked: the fit procedure's checks, plus the
 achieved rate against the arrivals offered in the window (at least 95%). The
 session stops at the first failure, and `DONE` says `STOPPED`.
 `python3 bench/calibration/test_session_rates.py` tests this without a cluster.
+`python3 bench/calibration/slot_check.py SESSION_DIR` checks the connection-slot
+cap on every run of a session, `idle/` and `fixed-rate/` included.
 
 Every `up`, `rtt` and `verify` writes an environment record,
 `bench-runs/env/<time>-rtt<RTT>.json` (cpusets, memory limits, netem and the
@@ -293,6 +295,21 @@ It reads exactly the cells listed in `docs/p4.0c-fit-procedure.md`, and stops
 without fitting (exit 1) if any check there fails. It writes `fit.json` and
 `fit.txt`. It needs plain Python 3 and no packages, and runs in a few seconds.
 `python3 bench/calibration/test_fit.py` tests it on synthetic data.
+
+The refit (plan amendment 16) also runs on the Mac. It takes the three
+fixed-rate sessions, one per RTT level, and the first fit's sessions from the
+same directory:
+
+```sh
+python3 bench/calibration/refit.py bench-runs/vm/calibration bench-runs/refit-<time> \
+  --level 0.5=rtt0.5-<time> --level 2=rtt2-<time> --level native=rtt0-<time>
+```
+
+If any check of a run, a session or the first fit's cells fails, it stops
+without fitting (exit 1). It writes `refit.json` and `refit.txt`, which hold the
+per-level costs, background per node, the 39 adequacy values, the closed-loop
+comparison and the first fit's values. It takes a few seconds.
+`python3 bench/calibration/test_refit.py` tests it on synthetic data.
 
 ### Dry run in a codespace
 
