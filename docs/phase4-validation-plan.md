@@ -1163,3 +1163,59 @@ ranking table) is repeated from it before the first validation run.
     - **Not yet seen:** no run of the new kind has been made.
 11. **Cost.** At each level: the near-idle windows (3 × 7 min), 78 fixed-rate runs (7 min each) and setup, about
     10 VM hours. About 30 VM hours for the three levels, run one level per session.
+
+### Amendment 17 (2026-12-26): a step rejected by the rate check is reported, not fitted, and the session goes on
+
+**Timing.** After the 0.5 ms amendment 16 session (`rtt0.5-20261223T224045Z`, complete) and after the 2 ms
+session (`rtt2-20261225T121500Z`) stopped at its seventh step. Before any refit, before the native session, and
+before the 2 ms session is resumed. Point 7 lists everything seen. **No CPU value of any amendment 16 run had been
+read.** Numbered 17: no amendment 17 existed.
+
+1. **The rejection rule (replaces amendment 16, point 4's "fail fast" for the rate check only).**
+   - A step is rejected when any of its runs has an achieved rate under 95% of its offered rate (amendment 16,
+     point 4).
+   - A rejected step is not rerun and not replaced. All its runs are kept, reported (offered and achieved rates,
+     latency, backlog) and not fitted.
+   - The session continues with the next step.
+2. **Any other failed check still stops the session**: the procedure's checks (count check, failed transactions,
+   counter errors, the CPU sampler, emulation, local execution, the 300 s window), a harness exit other than 0, or a
+   cluster that does not verify.
+3. **The fit (amendment 16, point 6) uses the remaining steps.**
+   - At each level the rows are the remaining fixed-rate steps' rows: 9 fewer per rejected step (3 repetitions, 3
+     workers). The bootstrap resamples repetitions within each remaining workload and rate.
+   - A cost whose regressor is zero in every remaining row at a level is not estimated at that level. It is
+     reported as missing, not as 0. Any prediction at that level that needs it is reported as missing.
+   - If a level's near-idle step is rejected, that level has no measured background. It is not fitted, and all its
+     workload pairs are gaps (point 4).
+4. **Adequacy (amendment 16, point 8).**
+   - For each workload and level, the measure uses the workload's remaining rows at that level (one rate, if the
+     other was rejected).
+   - A workload with both rates rejected at a level is a **gap**. It is reported and does not count as a pass.
+     Amendment 16's test (all 39 pairs pass) therefore fails when there is a gap, and point 8's consequence applies:
+     no second refit; P1 is frozen at the refit, with the failing pairs and gaps reported.
+5. **All levels.** This applies at native, 0.5 ms and 2 ms. The 0.5 ms session had no rejected step.
+6. **The 2 ms session resumes**, in the same session directory, from the step after scan-4 at r60 (step 8, scan-8
+   at r25).
+   - Steps 1 to 6 (near-idle, point-read and point-write at both rates, scan-4 at r25) are kept. Step 7 (scan-4 at
+     r60 = 941 tx/s) is rejected under point 1.
+   - The VM was stopped in between, so the resumed steps run on a cluster brought up and verified again. The 2 ms
+     background is the near-idle windows from before the restart. That difference is recorded, not corrected.
+7. **What had been seen before this was written** (beyond amendment 16, point 10):
+   - **0.5 ms session:** all 27 steps' offered and achieved rates (achieved / offered 1.0 in all 81 runs; offered
+     0.956 to 1.003 of the target rate), entry-share uniformity (the near-idle runs not uniform, maximum deviation
+     0.020; every fixed-rate run uniform), the session's saturation flags (none set; derived from CPU, not a CPU
+     value), slot peaks (at most 104 of 240, no refusals) and the container logs (reload notices only).
+   - **2 ms session, steps 1 to 7:**
+     - offered and achieved rates: steps 1 to 6 at achieved / offered 1.0;
+     - step 7 at 680.4, 558.6 and 646.9 tx/s achieved of 942.0 offered (0.72, 0.59, 0.69);
+     - latency from the intended start: scan-4 at r25 p50 11.2 to 11.4 ms, p99 31.7 to 33.9 ms; at r60 p50
+       13.8, 40.1 and 28.0 s, p99 120, 169 and 140 s;
+     - backlog: 78,489, 115,018 and 88,542 arrivals not started in the window at r60, none at r25;
+     - RTT: 2.03 to 2.15 ms before and after the scan-4 runs, with one netem retune before step 7
+       (coordinator-worker1 at 2.21 ms);
+     - no failed transactions, retries or errors; slot peaks at most 40 of 240, no refusals; container logs with
+       reload notices only.
+   - **Closed-loop throughputs** already seen before amendment 16, which suggest a slower mode for the scans at
+     2 ms: scan-4 1585 tx/s at 18 clients and 727 at 33, and scan-8 712 at 9 and 192 at 18.
+8. **Cost.** The rest of the 2 ms session (20 steps, about 8 VM hours) and the native session (about 10 VM hours).
+   A rejected step costs the same as an accepted one.
