@@ -85,13 +85,14 @@ def rate_check(result):
 
 
 def check_runs(records, window=300):
-    """Every run under a harness records directory: (list of per-run summaries, list of failures).
+    """Every run under a harness records directory: (per-run summaries, failures, rejections).
 
-    A run passes when it passes the procedure's checks (fit.run_checks, local execution on) and rate_check."""
-    runs, failures = [], []
+    failures: the procedure's checks (fit.run_checks, local execution on), which stop a session. rejections: runs
+    under rate_check's 95%, which reject their step without stopping the session (plan amendment 17)."""
+    runs, failures, rejections = [], [], []
     manifests = sorted(pathlib.Path(records).glob("runs/**/manifest.json")) if records else []
     if not manifests:
-        return runs, ["no run recorded"]
+        return runs, ["no run recorded"], rejections
     for m in manifests:
         d = m.parent
         if not (d / "counts.json").exists() or not (d / "result.json").exists():
@@ -101,16 +102,17 @@ def check_runs(records, window=300):
         bad = fit.run_checks(manifest, counts, result, "on", window)
         ok, ratio = rate_check(result)
         if not ok:
-            bad.append(f"achieved/offered {ratio} under {ACHIEVED_MIN}")
+            rejections.append(f"{d.parent.parent.name}/{d.name}: achieved/offered {ratio} under {ACHIEVED_MIN}")
         tp = result["throughput"]
         runs.append({"run": str(d.relative_to(ROOT)) if d.is_relative_to(ROOT) else str(d),
                      "targetRate": result.get("targetRate"), "offeredPerSecond": tp.get("offeredPerSecond"),
                      "achievedPerSecond": tp.get("achievedPerSecond"), "achievedOverOffered": ratio,
                      "uniform": manifest["entryShares"]["uniform"],
                      "maxShareDeviation": manifest["entryShares"]["maxShareDeviation"],
-                     "saturatedNodes": manifest["clusterCpu"].get("saturatedNodes"), "failed": bad})
+                     "saturatedNodes": manifest["clusterCpu"].get("saturatedNodes"), "failed": bad,
+                     "rateOk": ok})
         failures += [f"{d.parent.parent.name}/{d.name}: {b}" for b in bad]
-    return runs, failures
+    return runs, failures, rejections
 
 
 def rate_steps(rates, rtt, only=""):
@@ -200,13 +202,13 @@ def container_names(ps_output):
     return sorted(n for n in ps_output.split() if n.startswith("shardml-bench-"))
 
 
-def save_docker_logs(s, started):
+def save_docker_logs(s, started, suffix=""):
     """Every cluster container's log since the session started into docker-logs/ (recorded only): the Postgres
     logs, "too many clients" refusals included, are lost when the containers are recreated."""
     since = datetime.datetime.strptime(started, "%Y-%m-%d %H:%M:%S UTC").strftime("%Y-%m-%dT%H:%M:%SZ")
     names = container_names(subprocess.run(["docker", "ps", "-a", "--format", "{{.Names}}"],
                                            capture_output=True, text=True).stdout)
-    out = s.base / "docker-logs"
+    out = s.base / f"docker-logs{suffix}"
     out.mkdir(exist_ok=True)
     saved = 0
     for name in names:
@@ -216,14 +218,14 @@ def save_docker_logs(s, started):
     return saved, len(names)
 
 
-def session_records(s, started):
+def session_records(s, started, suffix=""):
     """The session's own records, recorded only: systemd reload requests in its window, swap after its runs,
-    and every container's log (docker-logs/)."""
-    logs_saved, containers = save_docker_logs(s, started)
+    and every container's log (docker-logs/; a resumed part's in docker-logs-resume-<time>/)."""
+    logs_saved, containers = save_docker_logs(s, started, suffix)
     j = subprocess.run(["sudo", "-n", "journalctl", "--since", started, "--no-pager", "-o", "short-iso"],
                        capture_output=True, text=True)
     lines = [l for l in j.stdout.splitlines() if "Reloading requested" in l]
-    (s.base / "systemd-reloads.log").write_text(("\n".join(lines) + "\n") if lines else "")
+    (s.base / f"systemd-reloads{suffix}.log").write_text(("\n".join(lines) + "\n") if lines else "")
     bad, total = swap_not_zero(s.base)
     text = (f"recorded only: systemd reload requests in the session window {len(lines)}"
             + ("" if j.returncode == 0 else " (journal not readable)")
@@ -339,26 +341,85 @@ class Session:
         return failed
 
 
-    def run_rates(self, steps):
-        """Amendment 16's runs, in order; stops at the first failed check or rejected run. Returns the failures."""
-        plan = {"rtt": self.rtt, "amendment": 16, "localExecution": "on", "prepareThreshold": 0, "reps": self.reps,
-                "warmup": 120, "duration": 300, "steps": []}
-        for kind, w, clients, rate, sub in steps:
+    def run_rates(self, steps, plan=None):
+        """Amendment 16's runs, in order, from the first step not yet in `plan` (a resume, amendment 17).
+
+        A step whose runs fail the rate check is rejected: reported, not rerun, and the session goes on. Any
+        other failed check stops the session. Returns (failures that stopped it, rejected steps)."""
+        if plan is None:
+            plan = {"rtt": self.rtt, "amendment": 16, "localExecution": "on", "prepareThreshold": 0,
+                    "reps": self.reps, "warmup": 120, "duration": 300, "steps": []}
+        plan["rejectionRule"] = "plan amendment 17"
+        for kind, w, clients, rate, sub in steps[len(plan["steps"]):]:
             code, records = self.harness(w, clients, self.reps, 120, 300, self.base / sub, rate=rate)
-            runs, failures = check_runs(records)
+            runs, failures, rejections = check_runs(records)
             if code != 0:
                 failures.insert(0, f"harness exit {code}")
+            status = "failed" if failures else ("rejected" if rejections else "ok")
             plan["steps"].append({"kind": kind, "workload": w, "clients": clients, "rate": rate,
                                   "records": (str(records.relative_to(ROOT)) if records.is_relative_to(ROOT)
                                               else str(records)) if records else None,
-                                  "harnessExit": code, "runs": runs, "failures": failures})
+                                  "harnessExit": code, "runs": runs, "status": status, "failures": failures,
+                                  "rejections": rejections})
             (self.base / "plan.json").write_text(json.dumps(plan, indent=2) + "\n")
             ratios = ", ".join(f"{r['achievedOverOffered']}" for r in runs)
             self.log(f"{kind} {w} clients {clients} rate {rate}: achieved/offered {ratios}; "
-                     + ("ok" if not failures else "FAILED: " + "; ".join(failures)))
+                     + {"ok": "ok", "failed": "FAILED: " + "; ".join(failures),
+                        "rejected": "REJECTED by the rate check, not fitted, continuing (amendment 17): "
+                                    + "; ".join(rejections)}[status])
             if failures:
-                return [f"{w} rate {rate}: " + "; ".join(failures)]
-        return []
+                return [f"{w} rate {rate}: " + "; ".join(failures)], rejected_steps(plan)
+        return [], rejected_steps(plan)
+
+
+def rejected_steps(plan):
+    """The steps a plan records as rejected by the rate check.
+
+    >>> rejected_steps({"steps": [{"workload": "a/b", "rate": 5, "status": "ok"},
+    ...                           {"workload": "scan-4/scan", "rate": 941, "status": "rejected"}]})
+    ['scan-4/scan rate 941']
+    """
+    return [f"{st['workload']} rate {st['rate']}" for st in plan["steps"] if st.get("status") == "rejected"]
+
+
+def resume_plan(base, steps, from_step):
+    """The plan of a stopped fixed-rate session to resume at step `from_step` (1-based; amendment 17).
+
+    The recorded steps must be the first from_step - 1 of `steps`, and each must have passed every check but
+    the rate check: those that failed only the rate check are marked rejected. Raises ValueError otherwise."""
+    plan = json.loads((base / "plan.json").read_text())
+    done = plan.get("steps", [])
+    if from_step != len(done) + 1:
+        raise ValueError(f"{len(done)} steps recorded: the resume starts at step {len(done) + 1}, not {from_step}")
+    want = [st[:4] for st in steps[:len(done)]]
+    got = [(st["kind"], st["workload"], st["clients"], st["rate"]) for st in done]
+    if got != want:
+        raise ValueError("the recorded steps are not the first steps of this level's rates.json")
+    for st in done:
+        records = ROOT / st["records"] if st.get("records") else None
+        runs, failures, rejections = check_runs(records)
+        if st.get("harnessExit") != 0:
+            failures.insert(0, f"harness exit {st.get('harnessExit')}")
+        if failures:
+            raise ValueError(f"{st['workload']} rate {st['rate']} failed a check other than the rate check: "
+                             f"{failures[0]}")
+        st.update(runs=runs, failures=[], rejections=rejections, status="rejected" if rejections else "ok")
+    return plan
+
+
+def done_summary(steps, failed, rejected, retunes, records):
+    """DONE's text for a fixed-rate session.
+
+    >>> done_summary(range(27), [], ["scan-4/scan rate 941"], 1, "r")
+    '27 of 27 steps run; 26 ok, 1 rejected by the rate check (amendment 17, not fitted): scan-4/scan rate 941; netem retunes before runs: 1; r'
+    """
+    n = len(steps)
+    if failed:
+        head = f"STOPPED: {failed[0]}" + (f"; rejected earlier: {', '.join(rejected)}" if rejected else "")
+    else:
+        head = (f"{n} of {n} steps run; {n - len(rejected)} ok, {len(rejected)} rejected by the rate check"
+                f" (amendment 17, not fitted)" + (f": {', '.join(rejected)}" if rejected else ""))
+    return f"{head}; netem retunes before runs: {retunes}; {records}"
 
 
 def main():
@@ -368,20 +429,42 @@ def main():
     p.add_argument("--reps", type=int, default=3)
     p.add_argument("--steps", default=",".join(map(str, STEPS)))
     p.add_argument("--rates", default="", help="amendment 16's fixed-rate runs from this rates.json, not the ladder")
+    p.add_argument("--resume", default="", help="with --rates: a stopped session directory to continue (amendment 17)")
+    p.add_argument("--from-step", type=int, default=0, help="with --resume: the 1-based step to continue from")
     a = p.parse_args()
     now = datetime.datetime.now(datetime.timezone.utc)
     started = now.strftime("%Y-%m-%d %H:%M:%S UTC")
     stamp = now.strftime("%Y%m%dT%H%M%SZ")
-    base = ROOT / "bench-runs" / "calibration" / f"rtt{a.rtt}-{stamp}"
-    base.mkdir(parents=True)
-    s = Session(a.rtt, base, tuple(int(x) for x in a.steps.split(",")), a.reps)
     commit = subprocess.run(["git", "-C", str(ROOT), "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
     steps = rate_steps(json.loads(pathlib.Path(a.rates).read_text()), a.rtt, a.only) if a.rates else None
-    s.log(f"session rtt {a.rtt} ms, commit {commit}, " + (f"fixed-rate runs (amendment 16) from {a.rates}: "
-          f"{len(steps)} steps" if steps else f"steps {s.steps}") + f", reps {a.reps}")
+    plan, suffix = None, ""
+    if a.resume:
+        if not steps or a.only or not a.from_step:
+            p.error("--resume needs --rates and --from-step, and no --only")
+        base = pathlib.Path(a.resume).resolve()
+        try:
+            plan = resume_plan(base, steps, a.from_step)
+        except (ValueError, OSError, KeyError) as e:
+            p.error(f"cannot resume {base}: {e}")
+        if plan.get("rtt") != a.rtt:
+            p.error(f"cannot resume {base}: its rtt is {plan.get('rtt')}, not {a.rtt}")
+        suffix = f"-resume-{stamp}"
+        if (base / "DONE").exists():
+            (base / "DONE").rename(base / f"DONE.before{suffix}")
+        plan.setdefault("resumes", []).append({"at": stamp, "fromStep": a.from_step, "commit": commit})
+    else:
+        base = ROOT / "bench-runs" / "calibration" / f"rtt{a.rtt}-{stamp}"
+        base.mkdir(parents=True)
+    s = Session(a.rtt, base, tuple(int(x) for x in a.steps.split(",")), a.reps)
+    if plan is not None:
+        s.log(f"session resumed at step {a.from_step} of {len(steps)} (amendment 17), commit {commit}; "
+              f"rejected so far: {', '.join(rejected_steps(plan)) or 'none'}")
+    else:
+        s.log(f"session rtt {a.rtt} ms, commit {commit}, " + (f"fixed-rate runs (amendment 16) from {a.rates}: "
+              f"{len(steps)} steps" if steps else f"steps {s.steps}") + f", reps {a.reps}")
     up = subprocess.run([sys.executable, str(CLUSTER), "up", "--rtt", a.rtt], cwd=ROOT,
                         stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
-    (base / "cluster-up.log").write_text(up.stdout)
+    (base / f"cluster-up{suffix}.log").write_text(up.stdout)
     if up.returncode != 0:
         s.log(f"cluster up failed (exit {up.returncode}); see cluster-up.log")
         (base / "DONE").write_text("FAILED: cluster up\n")
@@ -389,13 +472,15 @@ def main():
     s.log("cluster up and verified")
     workloads = [w for w in WORKLOADS if re.search(a.only, w)]
     if steps:
+        rejected = rejected_steps(plan) if plan else []
         try:
-            failed = s.run_rates(steps)
+            failed, rejected = s.run_rates(steps, plan)
         except Aborted as e:
             failed = [f"ABORTED: {e}"]
-        records = session_records(s, started)
-        summary = ((f"STOPPED: {failed[0]}" if failed else f"{len(steps)} of {len(steps)} steps ok")
-                   + f"; netem retunes before runs: {s.retunes}; {records}")
+            if (base / "plan.json").exists():
+                rejected = rejected_steps(json.loads((base / "plan.json").read_text()))
+        records = session_records(s, started, suffix)
+        summary = done_summary(steps, failed, rejected, s.retunes, records)
         s.log("session done: " + summary)
         (base / "DONE").write_text(summary + "\n")
         return 1 if failed else 0

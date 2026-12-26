@@ -263,8 +263,16 @@ level at the two rates and the client count listed in `rates.json`. Results go
 under `idle/` and `fixed-rate/`, and `plan.json` records each step's runs.
 
 After each step every run is checked: the fit procedure's checks, plus the
-achieved rate against the arrivals offered in the window (at least 95%). The
-session stops at the first failure, and `DONE` says `STOPPED`.
+achieved rate against the arrivals offered in the window (at least 95%). A step
+with a run under 95% is rejected: it is recorded in `plan.json` and `DONE`, is
+not rerun, and the session goes on. Any other failed check stops the session,
+and `DONE` says `STOPPED`.
+
+To continue a stopped session in its own directory, add `--resume
+bench-runs/calibration/rtt<RTT>-<time> --from-step N`. N must be the step after
+the last one recorded, and every recorded step must have passed all checks other
+than the rate check. The earlier `DONE` is kept as `DONE.before-resume-<time>`.
+The resumed part's container logs go to `docker-logs-resume-<time>/`.
 `python3 bench/calibration/test_session_rates.py` tests this without a cluster.
 `python3 bench/calibration/slot_check.py SESSION_DIR` checks the connection-slot
 cap on every run of a session, `idle/` and `fixed-rate/` included.
@@ -306,7 +314,9 @@ python3 bench/calibration/refit.py bench-runs/vm/calibration bench-runs/refit-<t
 ```
 
 If any check of a run, a session or the first fit's cells fails, it stops
-without fitting (exit 1). It writes `refit.json` and `refit.txt`, which hold the
+without fitting (exit 1). Rejected steps are listed and left out of the fit. A
+workload with both rates rejected is reported as a gap, and a cost that no
+remaining row uses is reported as missing. It writes `refit.json` and `refit.txt`, which hold the
 per-level costs, background per node, the 39 adequacy values, the closed-loop
 comparison and the first fit's values. It takes a few seconds.
 `python3 bench/calibration/test_refit.py` tests it on synthetic data.

@@ -2,7 +2,8 @@
 """refit.py on synthetic data only: the first fit's 42 closed-loop cells (test_fit's tree) plus three fake
 amendment 16 sessions whose CPU is generated from known per-level costs and a known background per node. Checks
 that the refit recovers both, computes the 39 adequacy values and the closed-loop comparison, reports an adequacy
-failure without stopping, and that every pre-fit check stops it.
+failure without stopping, applies amendment 17 to steps rejected by the rate check (not fitted, gaps, missing
+costs, a level without background), and that every pre-fit check stops it.
 
     python3 bench/calibration/test_refit.py
 """
@@ -43,7 +44,9 @@ def write_run(d, m, executed, offered, achieved):
         "failed": 0, "offeredPerSecond": offered, "achievedPerSecond": achieved}}))
 
 
-def build_level(root, level, rates, rng, noise, inflate=None):
+def build_level(root, level, rates, rng, noise, inflate=None, reject=(), statuses=False):
+    """reject: (workload, rate) steps whose rep 2 runs at 0.9 of its offered rate; statuses: plan.json and DONE
+    as amendment 17's session.py writes them."""
     sdir = root / SESSIONS[level]
     truth = [TRUE[level][p] for p in refit.PARAMS]
     steps = session.rate_steps(rates, refit.RATES_KEY[level])
@@ -73,18 +76,25 @@ def build_level(root, level, rates, rng, noise, inflate=None):
             m = test_fit.manifest(mt, entry, RTT[level], "on", True, cpu, dev <= 0.02, dev)
             d = block / "runs" / wdir / schema / "workers" / f"open-c{clients}-r{rate}" / "defaults-k0" \
                 / f"seed-1-rep-{rep}"
-            write_run(d, m, executed, executed / 300, executed / 300)
+            rejected = (refit.short(workload), rate) in reject
+            write_run(d, m, executed, executed / 300, executed / 300 * (0.9 if rejected and rep == 2 else 1.0))
         plan["steps"].append({"kind": kind, "workload": workload, "clients": clients, "rate": rate})
+        if statuses:
+            plan["steps"][-1]["status"] = "rejected" if (refit.short(workload), rate) in reject else "ok"
     sdir.mkdir(parents=True, exist_ok=True)
     (sdir / "plan.json").write_text(json.dumps(plan))
-    (sdir / "DONE").write_text(f"{len(steps)} of {len(steps)} steps ok; netem retunes before runs: 0\n")
+    n = len(steps)
+    (sdir / "DONE").write_text((f"{n} of {n} steps run; {n - len(reject)} ok, {len(reject)} rejected by the rate "
+                                f"check (amendment 17, not fitted)" if statuses else f"{n} of {n} steps ok")
+                               + "; netem retunes before runs: 0\n")
 
 
-def build(root, rates, seed=11, noise=0.003, inflate=None):
+def build(root, rates, seed=11, noise=0.003, inflate=None, reject=None, statuses=()):
+    """reject: {level: {(workload, rate), ...}}; statuses: the levels written as amendment 17's session.py does."""
     test_fit.build(root)  # the first fit's 42 closed-loop cells
     rng = random.Random(seed)
     for level in refit.LEVELS:
-        build_level(root, level, rates, rng, noise, inflate)
+        build_level(root, level, rates, rng, noise, inflate, (reject or {}).get(level, ()), level in statuses)
 
 
 def step_dir(root, level, wdir, rate=None, rep=1):
@@ -157,14 +167,50 @@ def main():
         assert ("2", "ref-write") in failed and not rep_b["adequacy"]["passed"], failed
         assert "no second refit" in refit.text(rep_b)
         print(f"ok   an inadequate workload is reported, not a stop: failed pairs {sorted(failed)}")
+        # amendment 17: one rejected step at 2 ms, both ref-write steps rejected at native
+        rj = base / "rejected"
+        rej = {"2": {("scan-4", 941)}, "native": {("ref-write", 67), ("ref-write", 160)}}
+        build(rj, rates, reject=rej, statuses=("2", "native"))
+        rep_r = refit.run_refit(rj, SESSIONS, rates, resamples=300)
+        L2, L0 = rep_r["levels"]["2"], rep_r["levels"]["native"]
+        assert L2["fittedRows"] == 225 and L0["fittedRows"] == 216, (L2["fittedRows"], L0["fittedRows"])
+        assert [(x["workload"], x["rate"]) for x in L2["rejectedSteps"]] == [("scan-4", 941)], L2["rejectedSteps"]
+        assert L2["rejectedSteps"][0]["runs"][1]["achievedOverOffered"] == 0.9
+        assert not L2["adequacy"]["scan-4"]["gap"] and L2["adequacy"]["scan-4"]["passed"]
+        for p in refit.PARAMS:
+            t = TRUE["2"][p] * 1e6
+            assert abs(L2["estimates"][p]["value"] - t) / t < 0.05, (p, L2["estimates"][p])
+        assert L0["estimates"]["c_ref_write"]["missing"] and L0["estimates"]["c_ref_write"]["value"] is None
+        assert all(not L0["estimates"][p]["missing"] for p in refit.PARAMS if p != "c_ref_write")
+        assert L0["adequacy"]["ref-write"]["gap"] and not L0["adequacy"]["ref-write"]["passed"]
+        assert rep_r["adequacy"]["gaps"] == [{"level": "native", "workload": "ref-write"}]
+        assert not rep_r["adequacy"]["passed"] and not rep_r["adequacy"]["failed"]
+        miss = [c["cell"] for c in rep_r["closedLoop"] if "missing" in c]
+        assert miss == ["ref-write @ native, 9 clients"], miss
+        txt = refit.text(rep_r)
+        assert "GAP  native ref-write" in txt and "c_ref_write     missing" in txt and "NOT PASSED" in txt
+        print("ok   amendment 17: a rejected step leaves 225 rows and accurate costs; both ref-write rates rejected "
+              "at native make a gap, c_ref_write missing there, its closed-loop cell's prediction missing")
+        # a rejected near-idle step: no background, the level is not fitted
+        ri = base / "rejected-idle"
+        build(ri, rates, reject={"0.5": {("point-read", 3)}}, statuses=("0.5",))
+        rep_i = refit.run_refit(ri, SESSIONS, rates, resamples=20)
+        L = rep_i["levels"]["0.5"]
+        assert not L["fitted"] and L["estimates"] is None and len(L["rejectedSteps"]) == 1
+        assert len(rep_i["adequacy"]["gaps"]) == 13 and not rep_i["adequacy"]["passed"]
+        assert sum(1 for c in rep_i["closedLoop"] if c.get("missing") == "level not fitted") == 14
+        assert "NOT FITTED" in refit.text(rep_i)
+        print("ok   a rejected near-idle step: the level is not fitted, 13 gaps, its 14 closed-loop cells missing")
         # the stops
         def copy(name):
             d = base / name
             shutil.copytree(root, d)
             return d
-        expect_stop(copy("rate"), rates, lambda r: edit_json(step_dir(r, "2", "scan", rate=276, rep=2) / "result.json",
+        st = base / "statuses"
+        build(st, rates, statuses=("2",))
+        expect_stop(st, rates, lambda r: edit_json(step_dir(r, "2", "scan", rate=276, rep=2) / "result.json",
                     lambda d: d["throughput"].update(achievedPerSecond=0.94 * d["throughput"]["offeredPerSecond"])),
-                    "a run at 0.94 of its offered rate")
+                    "a run at 0.94 that plan.json records as ok")
         expect_stop(copy("failed"), rates, lambda r: edit_json(step_dir(r, "native", "twopc_2") / "counts.json",
                     lambda d: d.update(failed=1)), "a failed transaction")
         expect_stop(copy("missing"), rates, lambda r: shutil.rmtree(step_dir(r, "0.5", "ref_write", rep=3)),

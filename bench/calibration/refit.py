@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Plan amendment 16: the one refit of section 4.3, per RTT level, from fixed-rate runs with measured background.
+"""Plan amendment 16: the one refit of section 4.3, per RTT level, from fixed-rate runs with measured background,
+with amendment 17's rule for steps rejected by the rate check.
 
     python3 bench/calibration/refit.py CALIBRATION_DIR OUT_DIR \\
         --level 0.5=SESSION --level 2=SESSION --level native=SESSION [--resamples N]
@@ -10,18 +11,23 @@ first fit's 42 cells (fit.CELLS), whose closed-loop runs are reported against th
 Before anything is fitted, every check below runs; any failure stops the script (exit 1) and nothing is fitted:
   - each amendment 16 session: no RECORD or SUPERSEDED label; plan.json says amendment 16, its level, local
     execution on, unnamed statements, 3 reps, 120 + 300 s; its steps are exactly rates.json's for the level, in
-    order; DONE says every step ok;
+    order; DONE says every step ran (amendment 16's "N of N steps ok" or amendment 17's "N of N steps run");
   - each step: three runs, seed 1, reps 1 to 3; each passes the procedure's checks (fit.run_checks, local execution
-    on, 300 s) and point 4's rate check (achieved / offered at least 0.95, session.rate_check);
-  - per level: 3 near-idle runs, 78 fixed-rate runs, 234 fitted rows.
+    on, 300 s);
+  - per level: 3 near-idle runs and 78 fixed-rate runs.
+A step with any run under point 4's rate check (achieved / offered under 0.95, session.rate_check) is rejected
+(amendment 17): its runs are reported, not fitted, and plan.json's status for it, where recorded, must agree.
 
 Then, per level (points 5, 6 and 8):
   - b_n,L: the mean over the three near-idle runs of node n's CPU-seconds / window seconds, for the three workers
     and the coordinator; every row's CPU has b_n,L x window subtracted;
-  - non-negative least squares over the 234 fixed-rate worker rows, 8 costs, no background term, no RTT product;
+  - non-negative least squares over the remaining fixed-rate worker rows (234 less 9 per rejected step), 8 costs,
+    no background term, no RTT product; a cost whose regressor is 0 in every remaining row is missing, not 0, and
+    so is any prediction that needs it; a level whose near-idle step is rejected is not fitted;
   - bootstrap: 10,000 resamples, seed 1 (a fresh generator per level), over repetitions within workload x rate;
-  - adequacy: per workload, over its fixed-rate rows, sum |y - yhat| / sum y <= 0.20; all 39 pairs must pass.
-    A failure is reported, not a stop: there is no second refit and P1 is frozen at this refit.
+  - adequacy: per workload, over its remaining fixed-rate rows, sum |y - yhat| / sum y <= 0.20; all 39 pairs must
+    pass. A workload with both rates rejected is a gap, which is not a pass. A failure or gap is reported, not a
+    stop: there is no second refit and P1 is frozen at this refit.
 Point 7: every closed-loop run of the first fit's 42 cells (39 fitted, ref-join's 3 reported), background-subtracted
 with its level's b, against the level's refit prediction. The first fit's estimates are reported alongside.
 
@@ -85,17 +91,17 @@ def step_runs(sdir, kind, workload, clients, rate):
 
 
 def check_session(root, level, name, rates):
-    """The session-level checks; returns (session dir, expected steps, failures)."""
+    """The session-level checks; returns (session dir, expected steps, failures, plan.json or {})."""
     sdir = root / name
     bad = []
     if not sdir.is_dir():
-        return sdir, [], [f"{level}: session {name} missing"]
+        return sdir, [], [f"{level}: session {name} missing"], {}
     for label in ("RECORD", "SUPERSEDED"):
         if (sdir / label).exists():
             bad.append(f"{name}: labelled {label}")
     plan_file = sdir / "plan.json"
     if not plan_file.is_file():
-        return sdir, [], bad + [f"{name}: no plan.json"]
+        return sdir, [], bad + [f"{name}: no plan.json"], {}
     plan = json.loads(plan_file.read_text())
     want = {"amendment": 16, "rtt": RATES_KEY[level], "localExecution": "on", "prepareThreshold": 0, "reps": 3,
             "warmup": 120, "duration": WINDOW}
@@ -107,15 +113,17 @@ def check_session(root, level, name, rates):
     if got != [s[:4] for s in steps]:
         bad.append(f"{name}: plan.json steps are not rates.json's for level {level}")
     done = sdir / "DONE"
-    expect = f"{len(steps)} of {len(steps)} steps ok"
-    if not done.is_file() or not done.read_text().startswith(expect):
-        bad.append(f"{name}: DONE does not say '{expect}'")
-    return sdir, steps, bad
+    n = len(steps)
+    if not done.is_file() or not done.read_text().startswith((f"{n} of {n} steps ok", f"{n} of {n} steps run;")):
+        bad.append(f"{name}: DONE does not say '{n} of {n} steps ok' or '{n} of {n} steps run'")
+    return sdir, steps, bad, plan if not bad else {}
 
 
 def load_level(root, level, name, rates):
     """One level's near-idle and fixed-rate runs, after every check; (runs, failures)."""
-    sdir, steps, failures = check_session(root, level, name, rates)
+    sdir, steps, failures, plan = check_session(root, level, name, rates)
+    recorded = {(st.get("kind"), st.get("workload"), st.get("clients"), st.get("rate")): st.get("status")
+                for st in plan.get("steps", [])}
     idle, fixed = [], []
     for kind, workload, clients, rate, _ in steps:
         what = f"{level} {kind} {workload} c{clients} r{rate}"
@@ -124,20 +132,23 @@ def load_level(root, level, name, rates):
         if reps != ["seed-1-rep-1", "seed-1-rep-2", "seed-1-rep-3"]:
             failures.append(f"{what}: runs {reps}, expected seed 1, reps 1 to 3")
             continue
+        step_runs_ = []
         for rep, p in enumerate(paths, 1):
             m, c, r = fit.load_run(p)
             bad = fit.run_checks(m, c, r, "on", WINDOW)
             ok, ratio = session.rate_check(r)
-            if not ok:
-                bad.append(f"achieved / offered {ratio}, under {session.ACHIEVED_MIN}")
             if bad:
                 failures.append(f"{what} rep {rep}: {'; '.join(bad)}")
                 continue
+            lat = (r.get("latencyMicros") or {}).get("overall") or {}
             run = {"level": level, "kind": kind, "workload": short(workload), "clients": clients, "rate": rate,
                    "rep": rep, "path": str(p.relative_to(root)), "executed": c["executed"],
                    "cpu": {n: fit.cpu_seconds(m, n) for n in NODES + ("coordinator",)},
                    "offeredPerSecond": r["throughput"]["offeredPerSecond"],
                    "achievedPerSecond": r["throughput"]["achievedPerSecond"], "achievedOverOffered": ratio,
+                   "rateOk": ok, "unstarted": r["throughput"].get("unstarted"),
+                   "latencyP50Ms": lat["p50"] / 1e3 if "p50" in lat else None,
+                   "latencyP99Ms": lat["p99"] / 1e3 if "p99" in lat else None,
                    "uniform": m["entryShares"]["uniform"],
                    "maxShareDeviation": m["entryShares"]["maxShareDeviation"]}
             try:
@@ -148,7 +159,14 @@ def load_level(root, level, name, rates):
             except (fit.Stop, KeyError) as e:
                 failures.append(f"{what} rep {rep}: {e}")
                 continue
-            (idle if kind == "idle" else fixed).append(run)
+            step_runs_.append(run)
+        rejected = not all(x["rateOk"] for x in step_runs_)
+        status = recorded.get((kind, workload, clients, rate))
+        if status is not None and status != ("rejected" if rejected else "ok"):
+            failures.append(f"{what}: plan.json says {status}, the runs say {'rejected' if rejected else 'ok'}")
+        for x in step_runs_:
+            x["rejected"] = rejected
+        (idle if kind == "idle" else fixed).extend(step_runs_)
     if not failures:
         if len(idle) != 3 or len(fixed) != 78:
             failures.append(f"{level}: {len(idle)} near-idle and {len(fixed)} fixed-rate runs, expected 3 and 78")
@@ -224,6 +242,7 @@ def fit_level(rows, resamples=RESAMPLES, seed=SEED):
             fit._add(total, part)
         per_group.append(reps)
     point = fit.nnls(*total)
+    missing = [i for i in range(len(PARAMS)) if total[0][i][i] == 0]  # regressor 0 in every row (amendment 17)
     combos = []
     for reps in per_group:  # every multiset of 3 draws from the group's 3 runs, precomputed
         table = {}
@@ -247,31 +266,40 @@ def fit_level(rows, resamples=RESAMPLES, seed=SEED):
     for i in range(len(PARAMS)):
         vals = sorted(d[i] for d in draws)
         intervals.append((vals[int(0.025 * (resamples - 1))], vals[int(math.ceil(0.975 * (resamples - 1)))]))
+    for i in missing:
+        point[i], intervals[i] = None, (None, None)
     return point, intervals
 
 
 def predict(x, params):
-    """A row's predicted CPU-seconds, background excluded.
+    """A row's predicted CPU-seconds, background excluded; None when it needs a missing cost (amendment 17).
 
     >>> predict([10, 0, 0, 0, 0, 0, 2, 0], [1e-4] * 6 + [5e-4, 0])
     0.002
+    >>> predict([10, 0, 0, 0, 0, 0, 2, 0], [None] + [1e-4] * 7) is None
+    True
+    >>> predict([10, 0, 0, 0, 0, 0, 2, 0], [1e-4] * 5 + [None, 5e-4, None])
+    0.002
     """
-    return sum(a * p for a, p in zip(x, params))
+    if params is None or any(p is None and a for a, p in zip(x, params)):
+        return None
+    return sum(a * p for a, p in zip(x, params) if p is not None)
 
 
-def adequacy(rows, params):
-    """Point 8 per workload: sum |y - yhat| / sum y over its fixed-rate rows.
+def adequacy(rows, params, workloads):
+    """Point 8 per workload: sum |y - yhat| / sum y over its remaining fixed-rate rows; None for a gap, a workload
+    with no remaining row (amendment 17, point 4).
 
     >>> run = {"workload": "w"}
-    >>> adequacy([(run, "worker1", [1.0], 10.0), (run, "worker2", [1.0], 12.0)], [11.0])
-    {'w': 0.09090909090909091}
+    >>> adequacy([(run, "worker1", [1.0], 10.0), (run, "worker2", [1.0], 12.0)], [11.0], ["v", "w"])
+    {'v': None, 'w': 0.09090909090909091}
     """
     num, den = {}, {}
     for r, n, x, y in rows:
         w = r["workload"]
         num[w] = num.get(w, 0.0) + abs(y - predict(x, params))
         den[w] = den.get(w, 0.0) + y
-    return {w: (num[w] / den[w] if den[w] > 0 else float("inf")) for w in sorted(num)}
+    return {w: (None if w not in num else num[w] / den[w] if den[w] > 0 else float("inf")) for w in sorted(workloads)}
 
 
 def closed_loop(cells, b_by_level, params_by_level):
@@ -279,6 +307,10 @@ def closed_loop(cells, b_by_level, params_by_level):
     out = []
     for c in cells:
         lv, b, p = c["level"], b_by_level[c["level"]], params_by_level[c["level"]]
+        if b is None or p is None:  # the level is not fitted (amendment 17, point 3)
+            out.append({"cell": c["name"], "level": lv, "workload": c["workload"], "clients": c["clients"],
+                        "fitted": c["fitted"], "missing": "level not fitted"})
+            continue
         per_worker = {}
         for n in NODES:
             ys = [r["cpu"][n] - b[n] * WINDOW for r in c["runs"]]
@@ -286,6 +318,11 @@ def closed_loop(cells, b_by_level, params_by_level):
             per_worker[n] = {"measured": ys, "predicted": ps}
         ys = [v for n in NODES for v in per_worker[n]["measured"]]
         ps = [v for n in NODES for v in per_worker[n]["predicted"]]
+        if any(q is None for q in ps):
+            out.append({"cell": c["name"], "level": lv, "workload": c["workload"], "clients": c["clients"],
+                        "fitted": c["fitted"], "missing": "needs a cost missing at this level",
+                        "perWorker": per_worker})
+            continue
         out.append({"cell": c["name"], "level": lv, "workload": c["workload"], "clients": c["clients"],
                     "fitted": c["fitted"], "sumMeasured": sum(ys), "sumPredicted": sum(ps),
                     "predictedOverMeasured": sum(ps) / sum(ys) if sum(ys) else float("nan"),
@@ -316,43 +353,74 @@ def run_refit(root, sessions, rates, resamples=RESAMPLES, first=FIRST_FIT):
     params_by, b_by = {}, {}
     for lv in LEVELS:
         d = levels[lv]
+        workloads = sorted({r["workload"] for r in d["fixed"]})
+        rejected_runs = [r for r in d["idle"] + d["fixed"] if r["rejected"]]
+        rejected_steps = []
+        for r in rejected_runs:
+            key = (r["kind"], r["workload"], r["clients"], r["rate"])
+            if not rejected_steps or rejected_steps[-1]["step"] != key:
+                rejected_steps.append({"step": key, "runs": []})
+            rejected_steps[-1]["runs"].append({k: r[k] for k in ("rep", "offeredPerSecond", "achievedPerSecond",
+                                                                 "achievedOverOffered", "unstarted", "latencyP50Ms",
+                                                                 "latencyP99Ms")})
+        L = {"session": d["session"],
+             "rejectedSteps": [{"kind": s_["step"][0], "workload": s_["step"][1], "clients": s_["step"][2],
+                                "rate": s_["step"][3], "runs": s_["runs"]} for s_ in rejected_steps],
+             "runs": [{k: v for k, v in r.items() if k != "x"} for r in d["idle"] + d["fixed"]]}
+        out["levels"][lv] = L
+        if any(r["rejected"] for r in d["idle"]):  # no measured background: the level is not fitted
+            params_by[lv], b_by[lv] = None, None
+            L.update(fitted=False, background=None, estimates=None, fittedRows=0,
+                     adequacy={w: {"value": None, "passed": False, "gap": True} for w in workloads})
+            continue
         b, b_reps = background(d["idle"])
-        rows = rows_of(d["fixed"], b)
-        if len(rows) != 234:
-            raise Stop(f"{lv}: {len(rows)} fitted rows, not 234")
+        accepted = [r for r in d["fixed"] if not r["rejected"]]
+        rows = rows_of(accepted, b)
+        if len(rows) != 9 * (len(accepted) // 3) or len(accepted) % 3:
+            raise Stop(f"{lv}: {len(rows)} fitted rows from {len(accepted)} runs")
         point, intervals = fit_level(rows, resamples)
         params_by[lv], b_by[lv] = point, b
-        adeq = adequacy(rows, point)
+        adeq = adequacy(rows, point, workloads)
         rtts = [r["rtt"] for r in d["fixed"]]
-        out["levels"][lv] = {
-            "session": d["session"],
+        scale = lambda v: None if v is None else v * 1e6
+        L.update({
+            "fitted": True,
             "background": {n: {"cpuSecondsPerSecond": b[n], "reps": b_reps[n]} for n in b},
-            "estimates": {p: {"value": point[i] * 1e6, "low": intervals[i][0] * 1e6, "high": intervals[i][1] * 1e6,
+            "estimates": {p: {"value": scale(point[i]), "low": scale(intervals[i][0]), "high": scale(intervals[i][1]),
+                              "missing": point[i] is None,
                               "unit": "CPU-microseconds per " + ("2PC participant" if p == "c_2pc" else "operation")}
                           for i, p in enumerate(PARAMS)},
             "fittedRows": len(rows),
-            "adequacy": {w: {"value": v, "passed": v <= ADEQUACY} for w, v in adeq.items()},
+            "adequacy": {w: {"value": v, "passed": v is not None and v <= ADEQUACY, "gap": v is None}
+                         for w, v in adeq.items()},
             "rttMs": {"min": min(rtts), "median": statistics.median(rtts), "max": max(rtts),
                       "sources": sorted({r["rttSource"] for r in d["fixed"]})},
             "nonUniformRuns": [{"workload": r["workload"], "rate": r["rate"], "rep": r["rep"],
                                 "maxShareDeviation": r["maxShareDeviation"]}
                                for r in d["idle"] + d["fixed"] if not r["uniform"]],
-            "runs": [{k: v for k, v in r.items() if k != "x"} for r in d["idle"] + d["fixed"]],
             "rows": [{"workload": r["workload"], "rate": r["rate"], "rep": r["rep"], "worker": n, "x": x,
-                      "measured": y, "predicted": predict(x, point), "residual": y - predict(x, point)}
+                      "measured": y, "predicted": predict(x, point),
+                      "residual": None if predict(x, point) is None else y - predict(x, point)}
                      for r, n, x, y in rows],
-        }
+        })
     pairs = [(lv, w, a["value"]) for lv in LEVELS for w, a in out["levels"][lv]["adequacy"].items()]
-    failed = [{"level": lv, "workload": w, "value": v} for lv, w, v in pairs if not v <= ADEQUACY]
-    out["adequacy"] = {"pairs": len(pairs), "failed": failed, "passed": not failed and len(pairs) == 39,
-                       "rule": "point 8: if any pair fails there is no second refit; P1 is frozen at this refit "
-                               "with the failure reported alongside it and the first fit"}
+    gaps = [{"level": lv, "workload": w} for lv, w, v in pairs if v is None]
+    failed = [{"level": lv, "workload": w, "value": v} for lv, w, v in pairs if v is not None and not v <= ADEQUACY]
+    out["adequacy"] = {"pairs": len(pairs), "failed": failed, "gaps": gaps,
+                       "passed": not failed and not gaps and len(pairs) == 39,
+                       "rule": "amendment 16, point 8 and amendment 17, point 4: if any pair fails or is a gap there "
+                               "is no second refit; P1 is frozen at this refit with the failures and gaps reported "
+                               "alongside it and the first fit"}
     out["closedLoop"] = closed_loop(cells, b_by, params_by)
     return out
 
 
+def _f(v, fmt):
+    return "missing" if v is None else format(v, fmt)
+
+
 def text(rep):
-    out = ["Amendment 16 refit (docs/phase4-validation-plan.md), per RTT level", ""]
+    out = ["Amendment 16 refit (docs/phase4-validation-plan.md), per RTT level, with amendment 17's rejections", ""]
     ff = rep["firstFit"]["estimates"]
     out.append(f"first fit (reported alongside, always): {rep['firstFit']['path']} sha256 "
                f"{rep['firstFit']['sha256'][:12]}")
@@ -361,33 +429,50 @@ def text(rep):
     out.append("")
     for lv in LEVELS:
         L = rep["levels"][lv]
-        out.append(f"level {lv} ({L['session']}); RTT ms min/median/max {L['rttMs']['min']:.4f} / "
-                   f"{L['rttMs']['median']:.4f} / {L['rttMs']['max']:.4f}; rows {L['fittedRows']}")
+        out.append(f"level {lv} ({L['session']})")
+        out.append(f"  rejected steps (amendment 17, not fitted): {len(L['rejectedSteps'])}")
+        for st in L["rejectedSteps"]:
+            out.append(f"    {st['kind']} {st['workload']} c{st['clients']} r{st['rate']}: " + "; ".join(
+                f"rep {x['rep']} {x['achievedPerSecond']:.1f}/{x['offeredPerSecond']:.1f} = {x['achievedOverOffered']}"
+                f", p50 {_f(x['latencyP50Ms'], '.1f')} ms, unstarted {x['unstarted']}" for x in st["runs"]))
+        if not L["fitted"]:
+            out.append("  NOT FITTED: the near-idle step was rejected; every workload at this level is a gap")
+            out.append("")
+            continue
+        out.append(f"  RTT ms min/median/max {L['rttMs']['min']:.4f} / {L['rttMs']['median']:.4f} / "
+                   f"{L['rttMs']['max']:.4f}; rows fitted {L['fittedRows']}")
         out.append("  background b_n,L, CPU-seconds per second (reps):")
         for n, v in L["background"].items():
             out.append(f"    {n:<12} {v['cpuSecondsPerSecond']:.5f}  (" + ", ".join(f"{x:.5f}" for x in v["reps"]) + ")")
         out.append(f"  {'parameter':<12} {'value':>10} {'95% low':>10} {'95% high':>10}   CPU-us per operation"
                    " (c_2pc per participant)")
         for p, e in L["estimates"].items():
-            out.append(f"  {p:<12} {e['value']:>10.3f} {e['low']:>10.3f} {e['high']:>10.3f}")
-        out.append(f"  adequacy, sum|y - yhat| / sum y (limit {rep['adequacyThreshold']}):")
+            out.append(f"  {p:<12} {_f(e['value'], '10.3f'):>10} {_f(e['low'], '10.3f'):>10} {_f(e['high'], '10.3f'):>10}")
+        out.append(f"  adequacy, sum|y - yhat| / sum y over remaining rows (limit {rep['adequacyThreshold']}):")
         for w, a in L["adequacy"].items():
-            out.append(f"    {w:<12} {a['value']:.4f}  {'ok' if a['passed'] else 'FAIL'}")
+            out.append(f"    {w:<12} " + ("GAP (both rates rejected)" if a["gap"] else
+                                          f"{a['value']:.4f}  {'ok' if a['passed'] else 'FAIL'}"))
         out.append(f"  non-uniform runs: {len(L['nonUniformRuns'])}" + "".join(
             f"\n    {u['workload']} r{u['rate']} rep {u['rep']}: {u['maxShareDeviation']:.4f}" for u in L["nonUniformRuns"]))
         out.append("")
     a = rep["adequacy"]
-    out.append(f"adequacy: {a['pairs']} pairs, {len(a['failed'])} failed: {'PASSED' if a['passed'] else 'FAILED'}")
+    out.append(f"adequacy: {a['pairs']} pairs, {len(a['failed'])} failed, {len(a['gaps'])} gaps: "
+               f"{'PASSED' if a['passed'] else 'NOT PASSED'}")
     for f in a["failed"]:
         out.append(f"  FAIL {f['level']} {f['workload']}: {f['value']:.4f}")
+    for g in a["gaps"]:
+        out.append(f"  GAP  {g['level']} {g['workload']}")
     if not a["passed"]:
         out.append("  " + a["rule"])
     out += ["", "closed-loop runs of the first fit (not fitted), background-subtracted, against the refit:",
             f"  {'cell':<40} {'pred/meas':>9} {'mean|res|/meas':>14} {'meas ms/txn':>11} {'pred ms/txn':>11}"]
     for c in rep["closedLoop"]:
-        out.append(f"  {c['cell'] + ('' if c['fitted'] else ' (ref-join)'):<40} {c['predictedOverMeasured']:>9.3f} "
-                   f"{c['meanAbsResidualOverMeasured']:>14.3f} {c['perTxnMeasuredMs']:>11.4f} "
-                   f"{c['perTxnPredictedMs']:>11.4f}")
+        name = c["cell"] + ("" if c["fitted"] else " (ref-join)")
+        if "missing" in c:
+            out.append(f"  {name:<40} prediction missing: {c['missing']}")
+            continue
+        out.append(f"  {name:<40} {c['predictedOverMeasured']:>9.3f} {c['meanAbsResidualOverMeasured']:>14.3f} "
+                   f"{c['perTxnMeasuredMs']:>11.4f} {c['perTxnPredictedMs']:>11.4f}")
     return "\n".join(out) + "\n"
 
 

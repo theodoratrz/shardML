@@ -4,8 +4,9 @@
     python3 bench/calibration/slot_check.py SESSION_DIR      prints JSON; exit 0 within the cap, 1 over it, 2 no runs
 
 For every run under SESSION_DIR (session.py's measured/ and diagnostic/, and with --rates its idle/ and fixed-rate/,
-plan amendment 16), a run is over the cap when a node's Postgres log (SESSION_DIR/docker-logs/, saved by session.py) holds a "too many clients"
-refusal inside the run's window (startedAt to finishedAt), or, for a measured run only, when any worker's peak
+plan amendment 16), a run is over the cap when a node's Postgres log (SESSION_DIR/docker-logs/, and after a resume
+docker-logs-resume-*/, saved by session.py) holds a "too many clients" refusal inside the run's window
+(startedAt to finishedAt), or, for a measured run only, when any worker's peak
 client backends (manifest backendPeak) exceed 240 (0.8 of max_connections 300). Amendment 13 applies the peak to
 measured runs (point 4) and refusals to measured and diagnostic windows (point 6); a diagnostic run's peak is
 reported, not judged. Amendment 16's near-idle and fixed-rate runs are measured runs: peak and refusals are both
@@ -71,9 +72,9 @@ def main(argv):
         sys.exit(__doc__)
     base = pathlib.Path(argv[1])
     times = {}
-    for log in sorted((base / "docker-logs").glob("*.log")):
+    for log in sorted(base.glob("docker-logs*/*.log")):  # docker-logs/, and a resumed part's (amendment 17)
         node = re.sub(r"^shardml-bench-|-\d+\.log$", "", log.name)
-        times[node] = refusals(log.read_text(errors="replace").splitlines())
+        times.setdefault(node, []).extend(refusals(log.read_text(errors="replace").splitlines()))
     runs = []
     for kind in KINDS:
         for m in sorted((base / kind).glob("*/runs/**/manifest.json")):
