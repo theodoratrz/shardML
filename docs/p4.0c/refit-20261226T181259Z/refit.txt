@@ -1,0 +1,175 @@
+Amendment 16 refit (docs/phase4-validation-plan.md), per RTT level, with amendment 17's rejections
+
+first fit (reported alongside, always): docs/p4.0c/fit-20261223T221234Z/fit.json sha256 3565d65ac573
+  c_bg 0.4631, c_read 263.1, c_write 166.7, c_shard 100, c_stmt_scan 146.5, c_ref_read 88.94, c_ref_write 0, c_plan 31.99, a_2pc 142.2, b_2pc 34.31  (c_bg CPU-s/s, b_2pc per ms, else CPU-us)
+
+level 0.5 (rtt0.5-20261223T224045Z)
+  rejected steps (amendment 17, not fitted): 0
+  RTT ms min/median/max 0.4956 / 0.4985 / 0.5049; rows fitted 234
+  background b_n,L, CPU-seconds per second (reps):
+    worker1      0.04973  (0.05006, 0.04962, 0.04952)
+    worker2      0.04264  (0.04321, 0.04241, 0.04231)
+    worker3      0.04231  (0.04301, 0.04189, 0.04205)
+    coordinator  0.04098  (0.04116, 0.04089, 0.04088)
+  parameter         value    95% low   95% high   CPU-us per operation (c_2pc per participant)
+  c_read          311.237    305.994    317.206
+  c_write         236.783    235.394    238.071
+  c_shard         144.640    142.263    146.642
+  c_stmt_scan     571.010    556.041    587.319
+  c_ref_read        0.000      0.000      0.000
+  c_ref_write     472.962    456.420    491.885
+  c_plan          262.167    261.756    262.582
+  c_2pc           282.362    276.720    287.808
+  adequacy, sum|y - yhat| / sum y over remaining rows (limit 0.2):
+    point-read   0.0236  ok
+    point-write  0.3121  FAIL
+    ref-read     0.0929  ok
+    ref-write    0.0358  ok
+    scan-16      0.0218  ok
+    scan-32      0.0204  ok
+    scan-4       0.0527  ok
+    scan-64      0.2044  FAIL
+    scan-8       0.0400  ok
+    twopc-1x2    0.1327  ok
+    twopc-1x3    0.1769  ok
+    twopc-2      0.1260  ok
+    twopc-3      0.0295  ok
+  non-uniform runs: 3
+    point-read r3 rep 1: 0.0202
+    point-read r3 rep 2: 0.0202
+    point-read r3 rep 3: 0.0202
+
+level 2 (rtt2-20261225T121500Z)
+  rejected steps (amendment 17, not fitted): 1
+    fixed-rate scan-4 c18 r941: rep 1 680.4/942.0 = 0.722268, p50 13819.9 ms, unstarted 78489; rep 2 558.6/942.0 = 0.593011, p50 40108.0 ms, unstarted 115018; rep 3 646.9/942.0 = 0.686696, p50 27951.1 ms, unstarted 88542
+  RTT ms min/median/max 2.0200 / 2.0300 / 2.1025; rows fitted 225
+  background b_n,L, CPU-seconds per second (reps):
+    worker1      0.05023  (0.05019, 0.05011, 0.05038)
+    worker2      0.04262  (0.04299, 0.04225, 0.04263)
+    worker3      0.04262  (0.04271, 0.04245, 0.04270)
+    coordinator  0.04114  (0.04106, 0.04104, 0.04132)
+  parameter         value    95% low   95% high   CPU-us per operation (c_2pc per participant)
+  c_read          302.080    296.149    306.881
+  c_write         281.698    275.530    288.282
+  c_shard         335.112    328.268    343.832
+  c_stmt_scan       0.000      0.000      0.000
+  c_ref_read        0.000      0.000      0.000
+  c_ref_write     525.378    512.152    539.564
+  c_plan          269.031    267.193    270.993
+  c_2pc           233.809    223.780    243.545
+  adequacy, sum|y - yhat| / sum y over remaining rows (limit 0.2):
+    point-read   0.0220  ok
+    point-write  0.4530  FAIL
+    ref-read     0.1352  ok
+    ref-write    0.0471  ok
+    scan-16      0.7806  FAIL
+    scan-32      0.3072  FAIL
+    scan-4       0.3311  FAIL
+    scan-64      0.7113  FAIL
+    scan-8       0.4923  FAIL
+    twopc-1x2    0.2328  FAIL
+    twopc-1x3    0.2754  FAIL
+    twopc-2      0.1351  ok
+    twopc-3      0.0456  ok
+  non-uniform runs: 6
+    point-read r3 rep 1: 0.0202
+    point-read r3 rep 2: 0.0202
+    point-read r3 rep 3: 0.0202
+    scan-4 r941 rep 1: 0.1008
+    scan-4 r941 rep 2: 0.1500
+    scan-4 r941 rep 3: 0.1217
+
+level native (rtt0-20261226T075707Z)
+  rejected steps (amendment 17, not fitted): 0
+  RTT ms min/median/max 0.0180 / 0.0190 / 0.0238; rows fitted 234
+  background b_n,L, CPU-seconds per second (reps):
+    worker1      0.04933  (0.04944, 0.04921, 0.04934)
+    worker2      0.04217  (0.04229, 0.04200, 0.04222)
+    worker3      0.04204  (0.04213, 0.04199, 0.04199)
+    coordinator  0.04095  (0.04087, 0.04087, 0.04110)
+  parameter         value    95% low   95% high   CPU-us per operation (c_2pc per participant)
+  c_read          275.897    270.883    280.153
+  c_write         214.446    213.610    215.365
+  c_shard         126.237    125.695    126.761
+  c_stmt_scan     578.888    572.846    585.423
+  c_ref_read        0.000      0.000      0.000
+  c_ref_write     516.301    504.636    528.144
+  c_plan          259.648    259.103    260.161
+  c_2pc           275.766    270.565    281.012
+  adequacy, sum|y - yhat| / sum y over remaining rows (limit 0.2):
+    point-read   0.0274  ok
+    point-write  0.2824  FAIL
+    ref-read     0.0959  ok
+    ref-write    0.0351  ok
+    scan-16      0.0244  ok
+    scan-32      0.0203  ok
+    scan-4       0.0487  ok
+    scan-64      0.1844  ok
+    scan-8       0.0424  ok
+    twopc-1x2    0.1054  ok
+    twopc-1x3    0.1320  ok
+    twopc-2      0.1495  ok
+    twopc-3      0.0570  ok
+  non-uniform runs: 3
+    point-read r3 rep 1: 0.0202
+    point-read r3 rep 2: 0.0202
+    point-read r3 rep 3: 0.0202
+
+adequacy: 39 pairs, 11 failed, 0 gaps: NOT PASSED
+  FAIL 0.5 point-write: 0.3121
+  FAIL 0.5 scan-64: 0.2044
+  FAIL 2 point-write: 0.4530
+  FAIL 2 scan-16: 0.7806
+  FAIL 2 scan-32: 0.3072
+  FAIL 2 scan-4: 0.3311
+  FAIL 2 scan-64: 0.7113
+  FAIL 2 scan-8: 0.4923
+  FAIL 2 twopc-1x2: 0.2328
+  FAIL 2 twopc-1x3: 0.2754
+  FAIL native point-write: 0.2824
+  amendment 16, point 8 and amendment 17, point 4: if any pair fails or is a gap there is no second refit; P1 is frozen at this refit with the failures and gaps reported alongside it and the first fit
+
+closed-loop runs of the first fit (not fitted), background-subtracted, against the refit:
+  cell                                     pred/meas mean|res|/meas meas ms/txn pred ms/txn
+  point-read @ 0.5 ms, 18 clients              0.964          0.036      0.5951      0.5734
+  point-write @ 0.5 ms, 33 clients             0.727          0.273      0.6862      0.4990
+  scan-4 @ 0.5 ms, 9 clients                   0.952          0.065      1.4823      1.4117
+  scan-8 @ 0.5 ms, 9 clients                   0.942          0.058      2.1136      1.9903
+  scan-16 @ 0.5 ms, 9 clients                  0.974          0.031      3.2304      3.1474
+  scan-32 @ 0.5 ms, 9 clients                  0.888          0.112      6.1480      5.4617
+  twopc-1x2 @ 0.5 ms, 18 clients               1.018          0.146      0.9803      0.9979
+  twopc-2 @ 0.5 ms, 33 clients                 0.924          0.153      1.6915      1.5626
+  twopc-1x3 @ 0.5 ms, 9 clients                1.217          0.231      1.2303      1.4969
+  twopc-3 @ 0.5 ms, 18 clients                 1.000          0.015      2.3428      2.3439
+  ref-read @ 0.5 ms, 9 clients                 1.172          0.172      0.2237      0.2622
+  ref-write @ 0.5 ms, 9 clients                0.987          0.031      2.5621      2.5281
+  ref-join @ 0.5 ms, 18 clients (ref-join)     1.167          0.167      0.7577      0.8846
+  scan-64 @ 0.5 ms, 66 clients                 0.268          0.732     37.6741     10.0901
+  point-read @ 2 ms, 33 clients                0.981          0.019      0.5821      0.5711
+  point-write @ 2 ms, 33 clients               0.814          0.186      0.6764      0.5507
+  scan-4 @ 2 ms, 18 clients                    1.105          0.170      1.4561      1.6095
+  scan-8 @ 2 ms, 9 clients                     1.561          0.561      1.8900      2.9499
+  scan-16 @ 2 ms, 9 clients                    1.805          0.805      3.1199      5.6308
+  scan-64 @ 2 ms, 66 clients                   0.485          0.515     44.7768     21.7162
+  twopc-1x2 @ 2 ms, 9 clients                  1.393          0.467      0.7905      1.1015
+  twopc-2 @ 2 ms, 33 clients                   0.914          0.126      1.7160      1.5691
+  twopc-1x3 @ 2 ms, 18 clients                 1.377          0.412      1.1995      1.6522
+  twopc-3 @ 2 ms, 33 clients                   0.926          0.074      2.5417      2.3536
+  ref-read @ 2 ms, 9 clients                   1.183          0.183      0.2274      0.2690
+  ref-write @ 2 ms, 9 clients                  0.913          0.087      2.7899      2.5466
+  ref-join @ 2 ms, 33 clients (ref-join)       1.073          0.073      0.8139      0.8732
+  scan-32 @ 2 ms, 66 clients                   0.337          0.663     32.6029     10.9926
+  point-read @ native, 18 clients              1.069          0.069      0.5010      0.5355
+  point-write @ native, 18 clients             0.787          0.213      0.6025      0.4741
+  scan-4 @ native, 9 clients                   1.032          0.032      1.3013      1.3435
+  scan-8 @ native, 9 clients                   1.022          0.031      1.8084      1.8484
+  scan-16 @ native, 9 clients                  1.034          0.034      2.7637      2.8583
+  scan-32 @ native, 9 clients                  0.978          0.022      4.9874      4.8781
+  twopc-1x2 @ native, 9 clients                1.082          0.175      0.8761      0.9482
+  twopc-2 @ native, 18 clients                 1.016          0.244      1.4764      1.4997
+  twopc-1x3 @ native, 9 clients                1.177          0.203      1.2086      1.4223
+  twopc-3 @ native, 18 clients                 1.038          0.038      2.1678      2.2496
+  ref-read @ native, 9 clients                 1.176          0.176      0.2207      0.2596
+  ref-write @ native, 9 clients                1.022          0.044      2.5796      2.6358
+  ref-join @ native, 18 clients (ref-join)     1.182          0.182      0.6864      0.8114
+  scan-64 @ native, 66 clients                 0.255          0.745     34.9368      8.9177
