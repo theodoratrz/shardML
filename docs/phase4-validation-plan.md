@@ -1219,3 +1219,47 @@ read.** Numbered 17: no amendment 17 existed.
      2 ms: scan-4 1585 tx/s at 18 clients and 727 at 33, and scan-8 712 at 9 and 192 at 18.
 8. **Cost.** The rest of the 2 ms session (20 steps, about 8 VM hours) and the native session (about 10 VM hours).
    A rejected step costs the same as an accepted one.
+
+### Amendment 18 (2026-12-27): the planned points, s*, repartition joins and ties for the predicted ranking table
+
+**Timing.** After the frozen refit (`docs/p4.0c/refit-20261226T181259Z`, commit `2205512`: adequacy not passed,
+11 of 39 pairs fail, 0 gaps, P1 frozen at it) and before the predicted ranking table and any validation run. No
+validation run has been made. Seen by then: the refit's parameters, background, adequacy values and closed-loop
+comparison, and the model's Phase 3 outputs in `examples/cost/README.md`. No model output for banking or TPC-C had
+been computed for this amendment.
+
+1. **Banking points.** At every rank offset in {0, 1, 8, 13, 21}, `s` takes section 1.1's full grid: 0.9, 1.0, 1.1,
+   1.2, 1.25, 1.3, 1.35, 1.4, 1.5. This replaces section 1.1's "`s` at the points above around each offset's s*",
+   which named no values and gave none for offset 13, where no crossover is predicted.
+2. **RTTs.**
+   - The minimum subset's `s` values at offset 0 (1.0, 1.2, 1.25, 1.3, 1.4) run at native, 0.5 and 2 ms.
+   - Every other banking point and every TPC-C point runs at 0.5 ms only.
+   - Section 1.1's "unless time allows" is withdrawn. No point is added later (section 4.3).
+3. **s\*.**
+   - For each predictor, offset and RTT, s\* is where the predicted difference between the layouts changes sign:
+     X_A - X_C for P1, L_C - L_A for P0 (M4 bottleneck load). It is found by linear interpolation between
+     adjacent points of point 1's grid, the same grid as the measured s\*_m (section 4.1).
+   - With no sign change on [0.9, 1.5], the table records "none in [0.9, 1.5]". With more than one, all are listed,
+     and the lowest is the one H3 uses.
+   - Phase 3's s\* (1.277 at offset 0, from a coarser grid) is reported beside the table's values, not replaced by
+     them.
+   - **H3's Spearman** (section 4.2) uses only those of offsets 0, 1, 8 and 21 that have both a predicted and a
+     measured s\*, and reports how many there are. With fewer than 3 it is inconclusive.
+   - **Offset 13.** If P1 predicts a crossover there, the predicted and measured values are reported and not
+     scored.
+4. **Repartition joins.**
+   - P1 has no calibrated cost for a repartition join, so it prices stock_level's join under S as the model does:
+     excluded, cost 0.
+   - Every TPC-C S row of the table carries the flag "repartition join unpriced", and H4's report states it as a
+     threat that favours S.
+   - As a diagnostic, not scored, the table also gives S's X with the join priced as an unrouted read of every
+     shard of both joined tables: c_shard per shard on the shard's node, plus one c_stmt_scan at the entry node.
+5. **Mode (a).** The mode (a) sensitivity runs get no P1 prediction, since the coordinator's costs were not
+   calibrated (every calibration run is mode (b)). They are reported as measured, with P0's prediction listed.
+6. **Ties.** A predictor whose two layouts differ by less than 1e-9 relative names no winner at that point, and
+   that point is left out of its count.
+7. **Run time.** Point 1 adds 16 banking points to section 1.5's plan (4 offsets x 9 `s` = 36, against 4 x 5 =
+   20). At section 1.5's rates (2 layouts x 5 repetitions x 7 min per point, plus a load and saturation probes),
+   that is about 23 hours more at 0.5 ms.
+8. **Nothing else changes**: the hypotheses, the thresholds, the frozen parameters, the minimum subset (section 6)
+   and the deferred third layouts (section 7.1).
