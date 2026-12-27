@@ -1,0 +1,92 @@
+Predicted ranking table (P4.0c, plan section 4.2 item 2), from the frozen refit, amendment 18's points
+refit docs/p4.0c/refit-20261226T181259Z/refit.json sha256 c6c7c91f29e2
+P1: X = min_n 1 / D_n, tx/s (one core per node, mode (b)); P0: lower M4 bottleneck load wins; P0 p99: lower 2PC share (H2)
+resembles: failed adequacy workloads at the point's level, with the share of the bottleneck D_n they weigh (operational note, not scored)
+
+example  level  off s/remote             P0 L  P0 P0p99               P1 X  X2/X1  P1 !  resembles
+banking  native   0      1.0   0.9502/ 1.0875   C     C    1997.8/  1958.0  0.980   C    point-write (C 32%, A 29%)
+banking  native   0      1.2   1.0403/ 1.0875   C     C    1911.7/  1958.0  1.024   A *  point-write (C 34%, A 29%)
+banking  native   0     1.25   1.0701/ 1.0875   C     C    1885.4/  1958.0  1.038   A *  point-write (C 34%, A 29%)
+banking  native   0      1.3   1.1023/ 1.0875   A     C    1858.1/  1958.0  1.054   A    point-write (C 35%, A 29%)
+banking  native   0      1.4   1.1720/ 1.0875   A     C    1802.7/  1958.0  1.086   A    point-write (C 36%, A 29%)
+banking  0.5      0      0.9   0.9235/ 1.0875   C     C    1921.0/  1851.7  0.964   C    point-write (C 33%, A 30%)
+banking  0.5      0      1.0   0.9502/ 1.0875   C     C    1893.7/  1851.7  0.978   C    point-write (C 34%, A 30%)
+banking  0.5      0      1.1   0.9890/ 1.0875   C     C    1855.9/  1851.7  0.998   C    point-write (C 34%, A 30%)
+banking  0.5      0      1.2   1.0403/ 1.0875   C     C    1808.7/  1851.7  1.024   A *  point-write (C 35%, A 30%)
+banking  0.5      0     1.25   1.0701/ 1.0875   C     C    1782.7/  1851.7  1.039   A *  point-write (C 36%, A 30%)
+banking  0.5      0      1.3   1.1023/ 1.0875   A     C    1755.8/  1851.7  1.055   A    point-write (C 36%, A 30%)
+banking  0.5      0     1.35   1.1364/ 1.0875   A     C    1728.5/  1851.7  1.071   A    point-write (C 37%, A 30%)
+banking  0.5      0      1.4   1.1720/ 1.0875   A     C    1701.2/  1851.7  1.088   A    point-write (C 37%, A 30%)
+banking  0.5      0      1.5   1.2461/ 1.0875   A     C    1648.0/  1851.7  1.124   A    point-write (C 39%, A 30%)
+banking  0.5      1      0.9   1.0137/ 1.0875   C     C    1832.7/  1851.7  1.010   A *  point-write (C 35%, A 30%)
+banking  0.5      1      1.0   1.1023/ 1.0875   A     C    1755.7/  1851.7  1.055   A    point-write (C 36%, A 30%)
+banking  0.5      1      1.1   1.2147/ 1.0875   A     C    1669.9/  1851.7  1.109   A    point-write (C 38%, A 30%)
+banking  0.5      1      1.2   1.3414/ 1.0875   A     C    1586.1/  1851.7  1.167   A    point-write (C 40%, A 30%)
+banking  0.5      1     1.25   1.4066/ 1.0875   A     C    1547.6/  1851.7  1.196   A    point-write (C 41%, A 30%)
+banking  0.5      1      1.3   1.4712/ 1.0875   A     C    1512.1/  1851.7  1.225   A    point-write (C 42%, A 30%)
+banking  0.5      1     1.35   1.5344/ 1.0875   A     C    1479.7/  1851.7  1.251   A    point-write (C 43%, A 30%)
+banking  0.5      1      1.4   1.5954/ 1.0875   A     C    1450.4/  1851.7  1.277   A    point-write (C 44%, A 30%)
+banking  0.5      1      1.5   1.7085/ 1.0875   A     C    1401.0/  1851.7  1.322   A    point-write (C 45%, A 30%)
+banking  0.5      8      0.9   1.0443/ 1.0875   C     C    1805.1/  1851.7  1.026   A *  point-write (C 35%, A 30%)
+banking  0.5      8      1.0   1.1253/ 1.0875   A     C    1737.2/  1851.7  1.066   A    point-write (C 37%, A 30%)
+banking  0.5      8      1.1   1.2240/ 1.0875   A     C    1663.4/  1851.7  1.113   A    point-write (C 38%, A 30%)
+banking  0.5      8      1.2   1.3337/ 1.0875   A     C    1591.0/  1851.7  1.164   A    point-write (C 40%, A 30%)
+banking  0.5      8     1.25   1.3900/ 1.0875   A     C    1557.2/  1851.7  1.189   A    point-write (C 41%, A 30%)
+banking  0.5      8      1.3   1.4462/ 1.0875   A     C    1525.6/  1851.7  1.214   A    point-write (C 42%, A 30%)
+banking  0.5      8     1.35   1.5014/ 1.0875   A     C    1496.4/  1851.7  1.237   A    point-write (C 42%, A 30%)
+banking  0.5      8      1.4   1.5551/ 1.0875   A     C    1469.6/  1851.7  1.260   A    point-write (C 43%, A 30%)
+banking  0.5      8      1.5   1.6564/ 1.0875   A     C    1423.1/  1851.7  1.301   A    point-write (C 44%, A 30%)
+banking  0.5     13      0.9   0.9603/ 1.0875   C     C    1883.7/  1851.7  0.983   C    point-write (C 34%, A 30%)
+banking  0.5     13      1.0   0.9794/ 1.0875   C     C    1865.0/  1851.7  0.993   C    point-write (C 34%, A 30%)
+banking  0.5     13      1.1   0.9923/ 1.0875   C     C    1852.7/  1851.7  0.999   C    point-write (C 34%, A 30%)
+banking  0.5     13      1.2   0.9954/ 1.0875   C     C    1849.8/  1851.7  1.001   A *  point-write (C 34%, A 30%)
+banking  0.5     13     1.25   0.9925/ 1.0875   C     C    1852.5/  1851.7  1.000   C    point-write (C 34%, A 30%)
+banking  0.5     13      1.3   0.9948/ 1.0875   C     C    1850.6/  1851.7  1.001   A *  point-write (C 34%, A 30%)
+banking  0.5     13     1.35   1.0345/ 1.0875   C     C    1814.2/  1851.7  1.021   A *  point-write (C 35%, A 30%)
+banking  0.5     13      1.4   1.0759/ 1.0875   C     C    1778.1/  1851.7  1.041   A *  point-write (C 36%, A 30%)
+banking  0.5     13      1.5   1.1624/ 1.0875   A     C    1708.7/  1851.7  1.084   A    point-write (C 37%, A 30%)
+banking  0.5     21      0.9   0.9168/ 1.0875   C     C    1928.0/  1851.7  0.960   C    point-write (C 33%, A 30%)
+banking  0.5     21      1.0   0.9183/ 1.0875   C     C    1926.4/  1851.7  0.961   C    point-write (C 33%, A 30%)
+banking  0.5     21      1.1   0.9125/ 1.0875   C     C    1932.5/  1851.7  0.958   C    point-write (C 33%, A 30%)
+banking  0.5     21      1.2   0.9540/ 1.0875   C     C    1890.2/  1851.7  0.980   C    point-write (C 34%, A 30%)
+banking  0.5     21     1.25   0.9879/ 1.0875   C     C    1857.1/  1851.7  0.997   C    point-write (C 34%, A 30%)
+banking  0.5     21      1.3   1.0243/ 1.0875   C     C    1823.3/  1851.7  1.016   A *  point-write (C 35%, A 30%)
+banking  0.5     21     1.35   1.0628/ 1.0875   C     C    1789.3/  1851.7  1.035   A *  point-write (C 36%, A 30%)
+banking  0.5     21      1.4   1.1028/ 1.0875   A     C    1755.7/  1851.7  1.055   A    point-write (C 36%, A 30%)
+banking  0.5     21      1.5   1.1856/ 1.0875   A     C    1691.3/  1851.7  1.095   A    point-write (C 38%, A 30%)
+banking  2        0      1.0   0.9502/ 1.0875   C     C    1803.9/  1660.3  0.920   C    point-write (C 38%, A 32%); scan-32 (A 12%); twopc-1x2 (C 48%, A 41%); twopc-1x3 (C 48%, A 41%)
+banking  2        0      1.2   1.0403/ 1.0875   C     C    1718.5/  1660.3  0.966   C    point-write (C 40%, A 32%); scan-32 (A 12%); twopc-1x2 (C 50%, A 41%); twopc-1x3 (C 50%, A 41%)
+banking  2        0     1.25   1.0701/ 1.0875   C     C    1692.4/  1660.3  0.981   C    point-write (C 40%, A 32%); scan-32 (A 12%); twopc-1x2 (C 50%, A 41%); twopc-1x3 (C 50%, A 41%)
+banking  2        0      1.3   1.1023/ 1.0875   A     C    1665.3/  1660.3  0.997   C *  point-write (C 41%, A 32%); scan-32 (A 12%); twopc-1x2 (C 50%, A 41%); twopc-1x3 (C 50%, A 41%)
+banking  2        0      1.4   1.1720/ 1.0875   A     C    1610.2/  1660.3  1.031   A    point-write (C 42%, A 32%); scan-32 (A 12%); twopc-1x2 (C 51%, A 41%); twopc-1x3 (C 51%, A 41%)
+tpcc     0.5      0        0   8.1850/ 7.4384   S     W     313.1/   318.9  1.018   S    point-write (W 45%, S 41%)
+                              S: repartition join unpriced (flag); diagnostic X_S 305.7, winner W (not scored)
+tpcc     0.5      0     0.01   8.1850/ 7.4384   S     W     312.5/   318.9  1.020   S    point-write (W 45%, S 41%)
+                              S: repartition join unpriced (flag); diagnostic X_S 305.7, winner W (not scored)
+tpcc     0.5      0      0.1   8.1850/ 7.4384   S     W     307.9/   318.9  1.036   S    point-write (W 45%, S 41%)
+                              S: repartition join unpriced (flag); diagnostic X_S 305.7, winner W (not scored)
+tpcc     0.5      0      0.3   8.1850/ 7.4384   S     W     303.1/   318.9  1.052   S    point-write (W 44%, S 41%)
+                              S: repartition join unpriced (flag); diagnostic X_S 305.7, winner S (not scored)
+tpcc     0.5      0      0.6   8.1850/ 7.4384   S     W     301.4/   318.9  1.058   S    point-write (W 44%, S 41%)
+                              S: repartition join unpriced (flag); diagnostic X_S 305.7, winner S (not scored)
+tpcc     0.5      0      1.0   8.1850/ 7.4384   S     W     301.2/   318.9  1.059   S    point-write (W 44%, S 41%)
+                              S: repartition join unpriced (flag); diagnostic X_S 305.7, winner S (not scored)
+
+* = P0 and P1 name different winners
+
+s* (banking, X_A - X_C for P1, L_C - L_A for P0):
+  native offset  0: P1 1.093; P0 1.277; Phase 3 1.277; grid 1.0..1.4
+  0.5    offset  0: P1 1.109; P0 1.277; Phase 3 1.277; grid 0.9..1.5
+  0.5    offset  1: P1 none in grid; P0 0.983; Phase 3 0.98; grid 0.9..1.5
+  0.5    offset  8: P1 none in grid; P0 0.953; Phase 3 0.946; grid 0.9..1.5
+  0.5    offset 13: P1 1.136, 1.234, 1.273; P0 1.413; Phase 3 none in [0, 1.4] (offset 13: reported, not scored); grid 0.9..1.5
+  0.5    offset 21: P1 1.258; P0 1.381; Phase 3 1.38; grid 0.9..1.5
+  2      offset  0: P1 1.309; P0 1.277; Phase 3 1.277; grid 1.0..1.4
+
+TPC-C: H4 scores P1 only (section 4.2: P0's metrics disagree, section 0); P0's M4 winner is listed.
+Mode (a): no P1 prediction (amendment 18, point 5); P0's winner is the 0.5 ms minimum-subset rows' P0 winner.
+Costs per level (CPU-us per operation): 
+  0.5    c_read 311.2, c_write 236.8, c_shard 144.6, c_stmt_scan 571.0, c_ref_read 0.0, c_ref_write 473.0, c_plan 262.2, c_2pc 282.4
+  2      c_read 302.1, c_write 281.7, c_shard 335.1, c_stmt_scan 0.0, c_ref_read 0.0, c_ref_write 525.4, c_plan 269.0, c_2pc 233.8
+  native c_read 275.9, c_write 214.4, c_shard 126.2, c_stmt_scan 578.9, c_ref_read 0.0, c_ref_write 516.3, c_plan 259.6, c_2pc 275.8
+Failed adequacy workloads per level: 0.5: point-write, scan-64; 2: point-write, scan-16, scan-32, scan-4, scan-64, scan-8, twopc-1x2, twopc-1x3; native: point-write

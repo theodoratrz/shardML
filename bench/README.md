@@ -321,6 +321,20 @@ per-level costs, background per node, the 39 adequacy values, the closed-loop
 comparison and the first fit's values. It takes a few seconds.
 `python3 bench/calibration/test_refit.py` tests it on synthetic data.
 
+The predicted ranking table (plan section 4.2, amendment 18) is computed from
+the frozen refit and the model, on the Mac, after `mvn install` has built the
+CLI and driver jars:
+
+```sh
+JAVA_HOME=$(/usr/libexec/java_home -v 21) \
+  python3 bench/calibration/ranking.py docs/p4.0c/refit-<time>/refit.json docs/p4.0c/ranking-<time>
+```
+
+For every planned point it runs the model (`shardml cost` and `driver touches`
+on `examples/cost`) and writes `ranking.json` and `ranking.txt`. These hold P0's
+and P1's winners, P1's X per layout, s* per offset and RTT, and the failed
+adequacy workloads each point resembles. It takes about a minute and a half.
+
 ### Dry run in a codespace
 
 Before the VM, the cluster script can be tried on native x86 for free in a
