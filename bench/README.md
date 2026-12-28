@@ -335,6 +335,52 @@ on `examples/cost`) and writes `ranking.json` and `ranking.txt`. These hold P0's
 and P1's winners, P1's X per layout, s* per offset and RTT, and the failed
 adequacy workloads each point resembles. It takes about a minute and a half.
 
+### Validation: the minimum subset, closed loop
+
+The minimum subset (plan section 6) compares banking C and A at rank offset 0,
+s = 1.0, 1.2, 1.25, 1.3 and 1.4, at 0.5 ms. One session on the VM does all
+five points:
+
+```sh
+python3 bench/validation/session.py --rtt 0.5
+```
+
+At each point it does the following:
+
+1. Checks the sampler (`driver verify-distributions`).
+2. Deploys both layouts in one database, as schemas `val_c` and `val_a`, and
+   loads them with the loader. The loader's row check stops the session on any
+   mismatch.
+3. Probes each layout at 9, 18, 33, 66 and 129 clients, 30 s + 60 s per probe,
+   and picks the plateau from them. Two caps limit the probes:
+   - amendment 11's client cap, which keeps A at 9 because it has a 32-shard
+     statement;
+   - amendment 13's 240-backend slot cap.
+4. Runs C, A, A, C, C, A at the plateaus, 120 s + 300 s each.
+5. Runs one diagnostic run per layout with local execution off, to check the
+   per-node counts.
+
+The first failed check stops the session. `bench/validation/run.sh` is its
+harness. Records go to `bench-runs/validation/min-rtt0.5-<time>/`.
+
+The analysis runs on the Mac:
+
+```sh
+python3 bench/validation/analyze.py bench-runs/validation/min-rtt0.5-<time> bench-runs/validation/analysis-<time>
+```
+
+It reads the predicted ranking table committed with P4.0c, and writes
+`analysis.json`, `analysis.txt` and `figure.svg`. These hold the per-point
+intervals, the decided points, P0's and P1's scores, and s*_m.
+
+A counts-only dry run on the local emulated cluster takes a few minutes. Its
+timings are not a result:
+
+```sh
+python3 bench/validation/session.py --rtt 0.5 --local --points 1.25 --scale 100 --steps 3,6 \
+  --warmup 5 --duration 20 --probe-warmup 3 --probe-duration 10
+```
+
 ### Dry run in a codespace
 
 Before the VM, the cluster script can be tried on native x86 for free in a

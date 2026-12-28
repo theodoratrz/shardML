@@ -38,6 +38,10 @@ jobs:
           python3 -I -m doctest bench/calibration/refit.py
           python3 -I bench/calibration/test_refit.py
           python3 -I -m doctest bench/calibration/ranking.py
+          python3 -I -m doctest bench/validation/session.py
+          python3 -I bench/validation/test_session.py
+          python3 -I -m doctest bench/validation/analyze.py
+          python3 -I bench/validation/test_analyze.py
 
       # Regenerates the committed example output with the freshly built CLI.
       - name: Generate examples
