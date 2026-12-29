@@ -1263,3 +1263,80 @@ been computed for this amendment.
    that is about 23 hours more at 0.5 ms.
 8. **Nothing else changes**: the hypotheses, the thresholds, the frozen parameters, the minimum subset (section 6)
    and the deferred third layouts (section 7.1).
+
+### Amendment 19 (2026-12-29): the count tolerance's variance is the bound k m - m^2
+
+**Timing.** After the predicted ranking table (`docs/p4.0c/ranking-20261227T233516Z`, commit `1c8ff52`) and the
+validation harness (commit `7f21520`), before any validation run on the VM. It rests on the local emulated dry run
+of the minimum subset (s = 1.25, sizes divided by 100): counts only, no measured value of it is a result. No
+validation data had been seen.
+
+1. **What happened.** Both layouts deployed and loaded with exact row counts. The first probe (C, 3 clients) then
+   failed the single-shard statement check: 20,448 measured against the model's 20,701 +- 7.6. The driver's own
+   template counts give exactly 20,448 (167 overviews x 3 + 3,995 histories x 1 + 3,988 transfers x 4). The gap
+   is the random template mix: 3,988 transfers were drawn against 4,075 expected. Amendment 3, point 3 sets the
+   variance to 0 for statement counts and to r m - m^2 for touches, which is exact only when every transaction
+   has one statement. That held for every calibration workload but not for banking, whose templates differ in
+   statement count, so nearly every banking run would fail by chance.
+2. **The rule.** For every count check of amendment 3, point 3, the per-transaction variance is
+   **v = k m - m^2**, with m the model's count per transaction and k the most one transaction can add (the k of
+   C k). This is the largest variance a count in [0, k] with mean m can have (the Bhatia-Davis bound), so it
+   also bounds a template mix. The tolerance stays |measured - N m| <= C k + 4 sqrt(N v).
+   - **k is a maximum over the workload's templates.** The model's touch profile (`driver touches`) now lists
+     each template's own counts. Amendment 3's k (a transaction's touches of that kind, its statements, or 1 for
+     2PC) was computed from the mix's means, which is the maximum only when there is one template.
+   - **On a node**, k is the transaction's unrouted touches there plus all its routed and reference touches
+     (which could all land on that node), not its touches on every node. So a certain per-node count, such as a
+     scan's, has m = k and v = 0.
+3. **It equals amendment 3, point 3 in every case that covers**: p (1 - p) for 2PC (k = 1), r m - m^2 for a
+   single-statement touch (k = r), and 0 for a certain count (m = k). Applied to the dry run's check, the bound
+   is 3.71 per transaction against a true 2.21, a tolerance of about 708 against the observed 253.
+4. **Calibration is unchanged.** Recomputed over every count check of every VM calibration session
+   (`bench-runs/vm/calibration/*`), no check changes from pass to fail or back. In the three sessions of the
+   frozen refit no tolerance changes at all. Elsewhere the only narrower ones are the scans' per-node read
+   touches (point 2, on a node), which are checked only with local execution off. The refit, its adequacy and
+   the ranking table stand.
+5. **Nothing else changes**: the checks, C k, the factor 4, the hypotheses and thresholds.
+
+### Amendment 20 (2026-12-29): no client cap for banking; the choices the minimum subset's harness makes
+
+**Timing.** Same as amendment 19: after the ranking table and the harness, before any validation run on the VM.
+No validation data had been seen: the only banking runs are amendment 19's local emulated dry run, which stopped at
+its first probe and measures nothing.
+
+1. **Amendment 11, point 8's client cap does not apply to banking, in either layout.** Both layouts run the full
+   probe ladder (9, 18, 33, 66, 129), with the plateau rule (amendment 9, point 1: the smallest N within 3% of the
+   largest probe throughput) and amendment 13's 240-backend cap, unchanged. "No workload runs past its own probed
+   plateau" still holds. **Reason.** The cap was set from the scan workloads, where every transaction is one
+   multi-shard statement and the collapse came from the connections those statements open once a worker
+   saturates. In banking the only multi-shard statement is A's overview read of accounts by customer, in the
+   overview template of weight 2 in 100: about one multi-shard statement per 50 transactions, and none under C.
+   The single-shard calibration workloads did not collapse (point-read: 4,146 at 18 clients, 3,195 at 129). Read
+   per layout, the cap would hold A at 9 clients while C ran at its own plateau, which biases the comparison
+   towards C. Read as 9 for both, it could leave both below saturation, and H1 compares saturated throughputs.
+   The plateau rule and the slot cap guard against the collapse the cap was for. **TPC-C is not decided here**:
+   its cap is set by an amendment before its runs.
+2. **The minimum subset's harness, as built (commits `7f21520` and this amendment's)**, where the plan says
+   nothing:
+   - **Probe windows**: 30 s warm-up + 60 s measured per step, as in calibration (amendment 9).
+   - **Diagnostic runs**: one per layout per point, at its plateau N, 30 s + 60 s, local execution off, where the
+     per-node counts are checked (amendment 11, point 7, which defined them for calibration). They are not used
+     for throughput or for H1.
+   - **One database, two schemas** (`val_c`, `val_a`) instead of section 1.4's separate databases. Each layout's
+     tables are distributed in their own colocation groups, so the layouts share no shard.
+   - **s\*_m's interval**: the 2.5 and 97.5 percentiles of the crossing over the bootstrap resamples that have
+     one; the share of resamples with a crossing is reported beside it.
+   - **H3 on the minimum subset** is computed and printed as provisional, not scored: its grid (1.0 to 1.4) is
+     narrower than H3's [0.9, 1.5]. The full matrix decides.
+   - **Driver CPU above 50% of its cores** (section 2.6) stops the session: this VM has no cores to add (amendment
+     6, point 4), and a further amendment then decides.
+   - **Hot keys** (`citus_stat_tenants`, section 2.6's table) are recorded and reported, not compared with the
+     model's distribution and not scored.
+3. **Saturation reported beside each point**, not judged:
+   - **Plateau at the top step**: a layout whose plateau is the highest step it ran (129, or the last below the
+     slot cap). The plateau rule then means the step below was more than 3% lower, so throughput was still
+     rising.
+   - **Bottleneck not saturated**: a layout whose predicted bottleneck node (P1's, and P0's where it differs) is
+     not saturated (section 2.6: mean CPU over the measured window above 85% of its cores) in a measured run. Its
+     mean CPU is reported beside it.
+4. **Nothing else changes**: the points, repetitions, windows, interleaving, hypotheses and thresholds.
