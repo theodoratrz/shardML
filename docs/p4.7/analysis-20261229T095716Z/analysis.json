@@ -1,0 +1,1946 @@
+{
+  "plan": "sections 4.1, 4.2 (H1, H3 provisional), 6 (P4.7); amendment 18",
+  "level": "0.5",
+  "offset": 0,
+  "resamples": 10000,
+  "seed": 1,
+  "ranking": {
+    "path": "docs/p4.0c/refit-20261226T181259Z/refit.json",
+    "sha256": "c6c7c91f29e254ef4492ebf602fc25cb1e6d97cd08679762b9670674579a0efb"
+  },
+  "points": [
+    {
+      "s": 1.0,
+      "C": [
+        1688.7233333333334,
+        1684.0633333333333,
+        1704.7366666666667
+      ],
+      "A": [
+        1556.4833333333333,
+        1600.9233333333334,
+        1567.8766666666668
+      ],
+      "meanC": 1692.5077777777778,
+      "meanA": 1575.0944444444447,
+      "difference": -117.41333333333318,
+      "differenceCI": [
+        -139.11777777777775,
+        -94.15555555555557
+      ],
+      "ratio": 0.9306275959998872,
+      "ratioCI": [
+        0.9181370667667457,
+        0.9440902526099243
+      ],
+      "decided": true,
+      "measuredWinner": "C",
+      "P0": "C",
+      "P1": "C",
+      "P1ratio": 0.977796245911022,
+      "P0right": true,
+      "P1right": true,
+      "layouts": {
+        "C": {
+          "plateau": 18,
+          "probes": {
+            "9": 1302.05,
+            "18": 1573.0333333333333,
+            "33": 1607.9,
+            "66": 1510.8166666666666,
+            "129": 1462.6833333333334
+          },
+          "topStep": 129,
+          "overCapStep": null,
+          "plateauAtTop": false,
+          "bottleneckCpu": {
+            "P1 worker3": 0.9399468475437182
+          },
+          "bottleneckNotSaturated": [],
+          "nodeCpu": {
+            "coordinator": 0.043384734474718384,
+            "worker1": 0.8742697769516413,
+            "worker2": 0.9288791177982262,
+            "worker3": 0.9399468475437182
+          },
+          "hotKeys": [
+            {
+              "tenant": "1",
+              "colocationId": 507,
+              "nodeid": 4,
+              "statements": 128477,
+              "reads": 24977
+            },
+            {
+              "tenant": "2",
+              "colocationId": 507,
+              "nodeid": 3,
+              "statements": 64060,
+              "reads": 12326
+            },
+            {
+              "tenant": "3",
+              "colocationId": 507,
+              "nodeid": 3,
+              "statements": 42415,
+              "reads": 8237
+            },
+            {
+              "tenant": "4",
+              "colocationId": 507,
+              "nodeid": 2,
+              "statements": 32163,
+              "reads": 6379
+            },
+            {
+              "tenant": "5",
+              "colocationId": 507,
+              "nodeid": 3,
+              "statements": 25801,
+              "reads": 4981
+            },
+            {
+              "tenant": "6",
+              "colocationId": 507,
+              "nodeid": 2,
+              "statements": 21342,
+              "reads": 4154
+            },
+            {
+              "tenant": "7",
+              "colocationId": 507,
+              "nodeid": 2,
+              "statements": 18574,
+              "reads": 3546
+            },
+            {
+              "tenant": "8",
+              "colocationId": 507,
+              "nodeid": 3,
+              "statements": 16141,
+              "reads": 3199
+            },
+            {
+              "tenant": "9",
+              "colocationId": 507,
+              "nodeid": 4,
+              "statements": 14079,
+              "reads": 2745
+            },
+            {
+              "tenant": "10",
+              "colocationId": 507,
+              "nodeid": 4,
+              "statements": 12932,
+              "reads": 2480
+            }
+          ]
+        },
+        "A": {
+          "plateau": 18,
+          "probes": {
+            "9": 1224.6666666666667,
+            "18": 1455.8,
+            "33": 1279.5833333333333,
+            "66": 996.6166666666667,
+            "129": 896.3666666666667
+          },
+          "topStep": 129,
+          "overCapStep": null,
+          "plateauAtTop": false,
+          "bottleneckCpu": {
+            "P1 worker3": 0.9261574035036153
+          },
+          "bottleneckNotSaturated": [],
+          "nodeCpu": {
+            "coordinator": 0.043055278097792936,
+            "worker1": 0.9088372936021814,
+            "worker2": 0.9277294089140126,
+            "worker3": 0.9261574035036153
+          },
+          "hotKeys": [
+            {
+              "tenant": "509284",
+              "colocationId": 509,
+              "nodeid": 2,
+              "statements": 9,
+              "reads": 1
+            },
+            {
+              "tenant": "9408",
+              "colocationId": 508,
+              "nodeid": 3,
+              "statements": 8,
+              "reads": 8
+            },
+            {
+              "tenant": "400202",
+              "colocationId": 509,
+              "nodeid": 3,
+              "statements": 8,
+              "reads": 0
+            },
+            {
+              "tenant": "665193",
+              "colocationId": 509,
+              "nodeid": 2,
+              "statements": 8,
+              "reads": 0
+            },
+            {
+              "tenant": "691240",
+              "colocationId": 509,
+              "nodeid": 3,
+              "statements": 8,
+              "reads": 0
+            },
+            {
+              "tenant": "752466",
+              "colocationId": 509,
+              "nodeid": 2,
+              "statements": 8,
+              "reads": 0
+            },
+            {
+              "tenant": "78701",
+              "colocationId": 509,
+              "nodeid": 3,
+              "statements": 8,
+              "reads": 0
+            },
+            {
+              "tenant": "909521",
+              "colocationId": 509,
+              "nodeid": 2,
+              "statements": 8,
+              "reads": 0
+            },
+            {
+              "tenant": "991582",
+              "colocationId": 509,
+              "nodeid": 2,
+              "statements": 8,
+              "reads": 0
+            },
+            {
+              "tenant": "341051",
+              "colocationId": 509,
+              "nodeid": 2,
+              "statements": 7,
+              "reads": 1
+            }
+          ]
+        }
+      }
+    },
+    {
+      "s": 1.2,
+      "C": [
+        1634.1766666666667,
+        1644.5166666666667,
+        1684.33
+      ],
+      "A": [
+        1504.5533333333333,
+        1554.2633333333333,
+        1592.7233333333334
+      ],
+      "meanC": 1654.341111111111,
+      "meanA": 1550.5133333333333,
+      "difference": -103.82777777777778,
+      "differenceCI": [
+        -149.93555555555554,
+        -57.7199999999998
+      ],
+      "ratio": 0.9372391962694782,
+      "ratioCI": [
+        0.9094577431632734,
+        0.964753799713813
+      ],
+      "decided": true,
+      "measuredWinner": "C",
+      "P0": "C",
+      "P1": "A",
+      "P1ratio": 1.0237574072097513,
+      "P0right": true,
+      "P1right": false,
+      "layouts": {
+        "C": {
+          "plateau": 18,
+          "probes": {
+            "9": 1404.7833333333333,
+            "18": 1680.8333333333333,
+            "33": 1683.5333333333333,
+            "66": 1583.6833333333334,
+            "129": 1500.2166666666667
+          },
+          "topStep": 129,
+          "overCapStep": null,
+          "plateauAtTop": false,
+          "bottleneckCpu": {
+            "P1 worker3": 0.9523926233263397
+          },
+          "bottleneckNotSaturated": [],
+          "nodeCpu": {
+            "coordinator": 0.04378597291147559,
+            "worker1": 0.8345817110391148,
+            "worker2": 0.9241260820449361,
+            "worker3": 0.9523926233263397
+          },
+          "hotKeys": [
+            {
+              "tenant": "1",
+              "colocationId": 510,
+              "nodeid": 4,
+              "statements": 253008,
+              "reads": 49190
+            },
+            {
+              "tenant": "2",
+              "colocationId": 510,
+              "nodeid": 3,
+              "statements": 110588,
+              "reads": 21400
+            },
+            {
+              "tenant": "3",
+              "colocationId": 510,
+              "nodeid": 3,
+              "statements": 67309,
+              "reads": 12885
+            },
+            {
+              "tenant": "4",
+              "colocationId": 510,
+              "nodeid": 2,
+              "statements": 47588,
+              "reads": 9246
+            },
+            {
+              "tenant": "5",
+              "colocationId": 510,
+              "nodeid": 3,
+              "statements": 37065,
+              "reads": 7395
+            },
+            {
+              "tenant": "6",
+              "colocationId": 510,
+              "nodeid": 2,
+              "statements": 29688,
+              "reads": 5696
+            },
+            {
+              "tenant": "7",
+              "colocationId": 510,
+              "nodeid": 2,
+              "statements": 24258,
+              "reads": 4846
+            },
+            {
+              "tenant": "8",
+              "colocationId": 510,
+              "nodeid": 3,
+              "statements": 21090,
+              "reads": 4126
+            },
+            {
+              "tenant": "9",
+              "colocationId": 510,
+              "nodeid": 4,
+              "statements": 18298,
+              "reads": 3526
+            },
+            {
+              "tenant": "10",
+              "colocationId": 510,
+              "nodeid": 4,
+              "statements": 15938,
+              "reads": 3046
+            }
+          ]
+        },
+        "A": {
+          "plateau": 18,
+          "probes": {
+            "9": 1343.6833333333334,
+            "18": 1591.55,
+            "33": 1511.9166666666667,
+            "66": 1095.0333333333333,
+            "129": 991.5166666666667
+          },
+          "topStep": 129,
+          "overCapStep": null,
+          "plateauAtTop": false,
+          "bottleneckCpu": {
+            "P1 worker3": 0.9249132334878976
+          },
+          "bottleneckNotSaturated": [],
+          "nodeCpu": {
+            "coordinator": 0.04368804869984819,
+            "worker1": 0.9068404903546141,
+            "worker2": 0.9257967336805702,
+            "worker3": 0.9249132334878976
+          },
+          "hotKeys": [
+            {
+              "tenant": "8747",
+              "colocationId": 511,
+              "nodeid": 2,
+              "statements": 10,
+              "reads": 10
+            },
+            {
+              "tenant": "785501",
+              "colocationId": 512,
+              "nodeid": 4,
+              "statements": 9,
+              "reads": 1
+            },
+            {
+              "tenant": "116199",
+              "colocationId": 512,
+              "nodeid": 4,
+              "statements": 8,
+              "reads": 2
+            },
+            {
+              "tenant": "179473",
+              "colocationId": 512,
+              "nodeid": 4,
+              "statements": 8,
+              "reads": 0
+            },
+            {
+              "tenant": "30938",
+              "colocationId": 512,
+              "nodeid": 3,
+              "statements": 8,
+              "reads": 0
+            },
+            {
+              "tenant": "529858",
+              "colocationId": 512,
+              "nodeid": 4,
+              "statements": 8,
+              "reads": 0
+            },
+            {
+              "tenant": "538593",
+              "colocationId": 512,
+              "nodeid": 3,
+              "statements": 8,
+              "reads": 0
+            },
+            {
+              "tenant": "691240",
+              "colocationId": 512,
+              "nodeid": 3,
+              "statements": 8,
+              "reads": 0
+            },
+            {
+              "tenant": "743932",
+              "colocationId": 512,
+              "nodeid": 2,
+              "statements": 8,
+              "reads": 0
+            },
+            {
+              "tenant": "25769",
+              "colocationId": 512,
+              "nodeid": 4,
+              "statements": 7,
+              "reads": 1
+            }
+          ]
+        }
+      }
+    },
+    {
+      "s": 1.25,
+      "C": [
+        1699.07,
+        1691.5466666666666,
+        1689.5133333333333
+      ],
+      "A": [
+        1596.6866666666667,
+        1557.6233333333332,
+        1596.4566666666667
+      ],
+      "meanC": 1693.3766666666668,
+      "meanA": 1583.5888888888887,
+      "difference": -109.78777777777805,
+      "differenceCI": [
+        -135.07555555555564,
+        -93.58111111111134
+      ],
+      "ratio": 0.9351663572913815,
+      "ratioCI": [
+        0.9202010727116262,
+        0.9446328225867948
+      ],
+      "decided": true,
+      "measuredWinner": "C",
+      "P0": "C",
+      "P1": "A",
+      "P1ratio": 1.038655694504744,
+      "P0right": true,
+      "P1right": false,
+      "layouts": {
+        "C": {
+          "plateau": 18,
+          "probes": {
+            "9": 1432.0833333333333,
+            "18": 1655.0666666666666,
+            "33": 1683.4,
+            "66": 1579.7666666666667,
+            "129": 1472.0666666666666
+          },
+          "topStep": 129,
+          "overCapStep": null,
+          "plateauAtTop": false,
+          "bottleneckCpu": {
+            "P1 worker3": 0.9570832042332175
+          },
+          "bottleneckNotSaturated": [],
+          "nodeCpu": {
+            "coordinator": 0.043236289388395605,
+            "worker1": 0.8218166166835809,
+            "worker2": 0.9217098928904378,
+            "worker3": 0.9570832042332175
+          },
+          "hotKeys": [
+            {
+              "tenant": "1",
+              "colocationId": 513,
+              "nodeid": 4,
+              "statements": 301086,
+              "reads": 58464
+            },
+            {
+              "tenant": "2",
+              "colocationId": 513,
+              "nodeid": 3,
+              "statements": 126651,
+              "reads": 24419
+            },
+            {
+              "tenant": "3",
+              "colocationId": 513,
+              "nodeid": 3,
+              "statements": 75902,
+              "reads": 14698
+            },
+            {
+              "tenant": "4",
+              "colocationId": 513,
+              "nodeid": 2,
+              "statements": 53376,
+              "reads": 10492
+            },
+            {
+              "tenant": "5",
+              "colocationId": 513,
+              "nodeid": 3,
+              "statements": 40413,
+              "reads": 7959
+            },
+            {
+              "tenant": "6",
+              "colocationId": 513,
+              "nodeid": 2,
+              "statements": 32247,
+              "reads": 6265
+            },
+            {
+              "tenant": "7",
+              "colocationId": 513,
+              "nodeid": 2,
+              "statements": 26377,
+              "reads": 5031
+            },
+            {
+              "tenant": "8",
+              "colocationId": 513,
+              "nodeid": 3,
+              "statements": 22275,
+              "reads": 4361
+            },
+            {
+              "tenant": "9",
+              "colocationId": 513,
+              "nodeid": 4,
+              "statements": 19438,
+              "reads": 3892
+            },
+            {
+              "tenant": "10",
+              "colocationId": 513,
+              "nodeid": 4,
+              "statements": 17083,
+              "reads": 3313
+            }
+          ]
+        },
+        "A": {
+          "plateau": 18,
+          "probes": {
+            "9": 1335.0333333333333,
+            "18": 1541.4666666666667,
+            "33": 1437.7833333333333,
+            "66": 1072.6666666666667,
+            "129": 977.9166666666666
+          },
+          "topStep": 129,
+          "overCapStep": null,
+          "plateauAtTop": false,
+          "bottleneckCpu": {
+            "P1 worker3": 0.9266535116674364
+          },
+          "bottleneckNotSaturated": [],
+          "nodeCpu": {
+            "coordinator": 0.04332091286147361,
+            "worker1": 0.9094075798262775,
+            "worker2": 0.9255590410644877,
+            "worker3": 0.9266535116674364
+          },
+          "hotKeys": [
+            {
+              "tenant": "822205",
+              "colocationId": 515,
+              "nodeid": 4,
+              "statements": 10,
+              "reads": 2
+            },
+            {
+              "tenant": "184219",
+              "colocationId": 515,
+              "nodeid": 2,
+              "statements": 9,
+              "reads": 1
+            },
+            {
+              "tenant": "699590",
+              "colocationId": 515,
+              "nodeid": 2,
+              "statements": 9,
+              "reads": 1
+            },
+            {
+              "tenant": "865493",
+              "colocationId": 515,
+              "nodeid": 3,
+              "statements": 8,
+              "reads": 2
+            },
+            {
+              "tenant": "207694",
+              "colocationId": 515,
+              "nodeid": 4,
+              "statements": 8,
+              "reads": 0
+            },
+            {
+              "tenant": "469933",
+              "colocationId": 515,
+              "nodeid": 3,
+              "statements": 8,
+              "reads": 0
+            },
+            {
+              "tenant": "631121",
+              "colocationId": 515,
+              "nodeid": 3,
+              "statements": 8,
+              "reads": 0
+            },
+            {
+              "tenant": "909521",
+              "colocationId": 515,
+              "nodeid": 2,
+              "statements": 8,
+              "reads": 0
+            },
+            {
+              "tenant": "925526",
+              "colocationId": 515,
+              "nodeid": 2,
+              "statements": 7,
+              "reads": 3
+            },
+            {
+              "tenant": "269006",
+              "colocationId": 515,
+              "nodeid": 2,
+              "statements": 7,
+              "reads": 1
+            }
+          ]
+        }
+      }
+    },
+    {
+      "s": 1.3,
+      "C": [
+        1688.46,
+        1696.9933333333333,
+        1649.8266666666666
+      ],
+      "A": [
+        1591.7133333333334,
+        1596.9333333333334,
+        1613.4633333333334
+      ],
+      "meanC": 1678.4266666666665,
+      "meanA": 1600.7033333333336,
+      "difference": -77.7233333333329,
+      "differenceCI": [
+        -99.59111111111133,
+        -49.24111111111097
+      ],
+      "ratio": 0.9536927439983479,
+      "ratioCI": [
+        0.941115798850854,
+        0.9702251549657744
+      ],
+      "decided": true,
+      "measuredWinner": "C",
+      "P0": "A",
+      "P1": "A",
+      "P1ratio": 1.0545864366895905,
+      "P0right": false,
+      "P1right": false,
+      "layouts": {
+        "C": {
+          "plateau": 18,
+          "probes": {
+            "9": 1425.2833333333333,
+            "18": 1672.8833333333334,
+            "33": 1687.3833333333334,
+            "66": 1604.6666666666667,
+            "129": 1499.3666666666666
+          },
+          "topStep": 129,
+          "overCapStep": null,
+          "plateauAtTop": false,
+          "bottleneckCpu": {
+            "P1 worker3": 0.9608558486611612
+          },
+          "bottleneckNotSaturated": [],
+          "nodeCpu": {
+            "coordinator": 0.043072473842737456,
+            "worker1": 0.8090725584345932,
+            "worker2": 0.9177599771089854,
+            "worker3": 0.9608558486611612
+          },
+          "hotKeys": [
+            {
+              "tenant": "1",
+              "colocationId": 516,
+              "nodeid": 4,
+              "statements": 337574,
+              "reads": 65454
+            },
+            {
+              "tenant": "2",
+              "colocationId": 516,
+              "nodeid": 3,
+              "statements": 136795,
+              "reads": 26309
+            },
+            {
+              "tenant": "3",
+              "colocationId": 516,
+              "nodeid": 3,
+              "statements": 80543,
+              "reads": 15915
+            },
+            {
+              "tenant": "4",
+              "colocationId": 516,
+              "nodeid": 2,
+              "statements": 55893,
+              "reads": 10951
+            },
+            {
+              "tenant": "5",
+              "colocationId": 516,
+              "nodeid": 3,
+              "statements": 41670,
+              "reads": 7994
+            },
+            {
+              "tenant": "6",
+              "colocationId": 516,
+              "nodeid": 2,
+              "statements": 32762,
+              "reads": 6484
+            },
+            {
+              "tenant": "7",
+              "colocationId": 516,
+              "nodeid": 2,
+              "statements": 27074,
+              "reads": 5260
+            },
+            {
+              "tenant": "8",
+              "colocationId": 516,
+              "nodeid": 3,
+              "statements": 22663,
+              "reads": 4465
+            },
+            {
+              "tenant": "9",
+              "colocationId": 516,
+              "nodeid": 4,
+              "statements": 19472,
+              "reads": 3728
+            },
+            {
+              "tenant": "10",
+              "colocationId": 516,
+              "nodeid": 4,
+              "statements": 17114,
+              "reads": 3320
+            }
+          ]
+        },
+        "A": {
+          "plateau": 18,
+          "probes": {
+            "9": 1360.1333333333334,
+            "18": 1599.2166666666667,
+            "33": 1505.1,
+            "66": 1110.3666666666666,
+            "129": 1016.0166666666667
+          },
+          "topStep": 129,
+          "overCapStep": null,
+          "plateauAtTop": false,
+          "bottleneckCpu": {
+            "P1 worker3": 0.9265670005554395
+          },
+          "bottleneckNotSaturated": [],
+          "nodeCpu": {
+            "coordinator": 0.04295119766680355,
+            "worker1": 0.9064042691599529,
+            "worker2": 0.9263269126338183,
+            "worker3": 0.9265670005554395
+          },
+          "hotKeys": [
+            {
+              "tenant": "8747",
+              "colocationId": 517,
+              "nodeid": 2,
+              "statements": 10,
+              "reads": 10
+            },
+            {
+              "tenant": "775701",
+              "colocationId": 518,
+              "nodeid": 4,
+              "statements": 10,
+              "reads": 0
+            },
+            {
+              "tenant": "3718",
+              "colocationId": 517,
+              "nodeid": 2,
+              "statements": 8,
+              "reads": 8
+            },
+            {
+              "tenant": "400202",
+              "colocationId": 518,
+              "nodeid": 3,
+              "statements": 8,
+              "reads": 0
+            },
+            {
+              "tenant": "452371",
+              "colocationId": 518,
+              "nodeid": 2,
+              "statements": 8,
+              "reads": 0
+            },
+            {
+              "tenant": "485914",
+              "colocationId": 518,
+              "nodeid": 3,
+              "statements": 8,
+              "reads": 0
+            },
+            {
+              "tenant": "581173",
+              "colocationId": 518,
+              "nodeid": 2,
+              "statements": 8,
+              "reads": 0
+            },
+            {
+              "tenant": "691240",
+              "colocationId": 518,
+              "nodeid": 3,
+              "statements": 8,
+              "reads": 0
+            },
+            {
+              "tenant": "965859",
+              "colocationId": 518,
+              "nodeid": 2,
+              "statements": 8,
+              "reads": 0
+            },
+            {
+              "tenant": "77243",
+              "colocationId": 518,
+              "nodeid": 3,
+              "statements": 7,
+              "reads": 3
+            }
+          ]
+        }
+      }
+    },
+    {
+      "s": 1.4,
+      "C": [
+        1562.22,
+        1562.6466666666668,
+        1542.72
+      ],
+      "A": [
+        1482.3766666666668,
+        1462.92,
+        1471.42
+      ],
+      "meanC": 1555.8622222222223,
+      "meanA": 1472.238888888889,
+      "difference": -83.62333333333322,
+      "differenceCI": [
+        -96.75111111111119,
+        -70.48111111111098
+      ],
+      "ratio": 0.9462527387457902,
+      "ratioCI": [
+        0.9380794650184106,
+        0.9544960976778281
+      ],
+      "decided": true,
+      "measuredWinner": "C",
+      "P0": "A",
+      "P1": "A",
+      "P1ratio": 1.0884495959261504,
+      "P0right": false,
+      "P1right": false,
+      "layouts": {
+        "C": {
+          "plateau": 18,
+          "probes": {
+            "9": 1312.35,
+            "18": 1517.2,
+            "33": 1538.3166666666666,
+            "66": 1447.35,
+            "129": 1411.7833333333333
+          },
+          "topStep": 129,
+          "overCapStep": null,
+          "plateauAtTop": false,
+          "bottleneckCpu": {
+            "P1 worker3": 0.9685790797639094
+          },
+          "bottleneckNotSaturated": [],
+          "nodeCpu": {
+            "coordinator": 0.04456613069832571,
+            "worker1": 0.7930018288265513,
+            "worker2": 0.9090352817131254,
+            "worker3": 0.9685790797639094
+          },
+          "hotKeys": [
+            {
+              "tenant": "1",
+              "colocationId": 519,
+              "nodeid": 4,
+              "statements": 381881,
+              "reads": 74053
+            },
+            {
+              "tenant": "2",
+              "colocationId": 519,
+              "nodeid": 3,
+              "statements": 144634,
+              "reads": 28060
+            },
+            {
+              "tenant": "3",
+              "colocationId": 519,
+              "nodeid": 3,
+              "statements": 82058,
+              "reads": 16006
+            },
+            {
+              "tenant": "4",
+              "colocationId": 519,
+              "nodeid": 2,
+              "statements": 54771,
+              "reads": 10777
+            },
+            {
+              "tenant": "5",
+              "colocationId": 519,
+              "nodeid": 3,
+              "statements": 40477,
+              "reads": 7899
+            },
+            {
+              "tenant": "6",
+              "colocationId": 519,
+              "nodeid": 2,
+              "statements": 31255,
+              "reads": 6025
+            },
+            {
+              "tenant": "7",
+              "colocationId": 519,
+              "nodeid": 2,
+              "statements": 25028,
+              "reads": 4876
+            },
+            {
+              "tenant": "8",
+              "colocationId": 519,
+              "nodeid": 3,
+              "statements": 20852,
+              "reads": 4092
+            },
+            {
+              "tenant": "9",
+              "colocationId": 519,
+              "nodeid": 4,
+              "statements": 17909,
+              "reads": 3443
+            },
+            {
+              "tenant": "10",
+              "colocationId": 519,
+              "nodeid": 4,
+              "statements": 15092,
+              "reads": 2964
+            }
+          ]
+        },
+        "A": {
+          "plateau": 18,
+          "probes": {
+            "9": 1208.6333333333334,
+            "18": 1451.3333333333333,
+            "33": 1319.0833333333333,
+            "66": 1023.25,
+            "129": 917.3333333333334
+          },
+          "topStep": 129,
+          "overCapStep": null,
+          "plateauAtTop": false,
+          "bottleneckCpu": {
+            "P1 worker3": 0.9260313667846866
+          },
+          "bottleneckNotSaturated": [],
+          "nodeCpu": {
+            "coordinator": 0.04442986473990788,
+            "worker1": 0.9097554298804881,
+            "worker2": 0.9290329120281577,
+            "worker3": 0.9260313667846866
+          },
+          "hotKeys": [
+            {
+              "tenant": "7127",
+              "colocationId": 520,
+              "nodeid": 3,
+              "statements": 10,
+              "reads": 10
+            },
+            {
+              "tenant": "8747",
+              "colocationId": 520,
+              "nodeid": 2,
+              "statements": 10,
+              "reads": 10
+            },
+            {
+              "tenant": "405085",
+              "colocationId": 521,
+              "nodeid": 3,
+              "statements": 10,
+              "reads": 0
+            },
+            {
+              "tenant": "1330",
+              "colocationId": 520,
+              "nodeid": 2,
+              "statements": 8,
+              "reads": 8
+            },
+            {
+              "tenant": "17036",
+              "colocationId": 521,
+              "nodeid": 4,
+              "statements": 8,
+              "reads": 0
+            },
+            {
+              "tenant": "245072",
+              "colocationId": 521,
+              "nodeid": 2,
+              "statements": 8,
+              "reads": 0
+            },
+            {
+              "tenant": "30938",
+              "colocationId": 521,
+              "nodeid": 3,
+              "statements": 8,
+              "reads": 0
+            },
+            {
+              "tenant": "354209",
+              "colocationId": 521,
+              "nodeid": 3,
+              "statements": 8,
+              "reads": 0
+            },
+            {
+              "tenant": "469933",
+              "colocationId": 521,
+              "nodeid": 3,
+              "statements": 8,
+              "reads": 0
+            },
+            {
+              "tenant": "529858",
+              "colocationId": 521,
+              "nodeid": 4,
+              "statements": 8,
+              "reads": 0
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "missing": [],
+  "scores": {
+    "P1": {
+      "right": 1,
+      "decided": 5,
+      "percent": 20.0,
+      "signTestP": 0.96875,
+      "minimumSubset": "1 of 5",
+      "h1Rule": "failure",
+      "undecided": []
+    },
+    "P0": {
+      "right": 3,
+      "decided": 5,
+      "percent": 60.0,
+      "signTestP": 0.5,
+      "minimumSubset": "3 of 5",
+      "h1Rule": "inconclusive",
+      "undecided": []
+    }
+  },
+  "measuredSStar": {
+    "crossings": [],
+    "sStar": null,
+    "bootstrapCI": null,
+    "shareWithCrossing": 0.0,
+    "grid": [
+      1.0,
+      1.2,
+      1.25,
+      1.3,
+      1.4
+    ]
+  },
+  "predictedSStar": {
+    "P1": 1.108902,
+    "P0": 1.276916,
+    "phase3": 1.277,
+    "grid": [
+      0.9,
+      1.0,
+      1.1,
+      1.2,
+      1.25,
+      1.3,
+      1.35,
+      1.4,
+      1.5
+    ]
+  },
+  "h3Provisional": {
+    "verdict": "failure",
+    "distance": null,
+    "note": "not scored: the minimum subset's grid is narrower than H3's [0.9, 1.5]; the full matrix decides (plan 4.1)"
+  },
+  "diagnostics": {
+    "runs": [
+      {
+        "s": 1.0,
+        "layout": "C",
+        "rep": 1,
+        "clients": 18,
+        "committedPerSecond": 1688.7233333333334,
+        "uniform": true,
+        "maxShareDeviation": 0.007173892807256499,
+        "driverCpuMean": 0.10167800704473733,
+        "workerPeak": 25,
+        "saturatedNodes": [
+          "worker1:5432",
+          "worker2:5432",
+          "worker3:5432"
+        ],
+        "flaggedVsP1": [
+          "worker1",
+          "worker2"
+        ],
+        "flaggedVsP0": [
+          "worker1",
+          "worker2"
+        ]
+      },
+      {
+        "s": 1.0,
+        "layout": "C",
+        "rep": 2,
+        "clients": 18,
+        "committedPerSecond": 1684.0633333333333,
+        "uniform": true,
+        "maxShareDeviation": 0.006789991042536914,
+        "driverCpuMean": 0.10256684381054638,
+        "workerPeak": 25,
+        "saturatedNodes": [
+          "worker1:5432",
+          "worker2:5432",
+          "worker3:5432"
+        ],
+        "flaggedVsP1": [
+          "worker1",
+          "worker2"
+        ],
+        "flaggedVsP0": [
+          "worker1",
+          "worker2"
+        ]
+      },
+      {
+        "s": 1.0,
+        "layout": "C",
+        "rep": 3,
+        "clients": 18,
+        "committedPerSecond": 1704.7366666666667,
+        "uniform": true,
+        "maxShareDeviation": 0.006563886042432354,
+        "driverCpuMean": 0.10098890802359392,
+        "workerPeak": 24,
+        "saturatedNodes": [
+          "worker1:5432",
+          "worker2:5432",
+          "worker3:5432"
+        ],
+        "flaggedVsP1": [
+          "worker1",
+          "worker2"
+        ],
+        "flaggedVsP0": [
+          "worker1",
+          "worker2"
+        ]
+      },
+      {
+        "s": 1.0,
+        "layout": "A",
+        "rep": 1,
+        "clients": 18,
+        "committedPerSecond": 1556.4833333333333,
+        "uniform": true,
+        "maxShareDeviation": 0.001999691705991069,
+        "driverCpuMean": 0.09652249068569517,
+        "workerPeak": 30,
+        "saturatedNodes": [
+          "worker1:5432",
+          "worker2:5432",
+          "worker3:5432"
+        ],
+        "flaggedVsP1": [
+          "worker1",
+          "worker2"
+        ],
+        "flaggedVsP0": [
+          "worker1",
+          "worker2"
+        ]
+      },
+      {
+        "s": 1.0,
+        "layout": "A",
+        "rep": 2,
+        "clients": 18,
+        "committedPerSecond": 1600.9233333333334,
+        "uniform": true,
+        "maxShareDeviation": 0.0014440172560062359,
+        "driverCpuMean": 0.09504467984572162,
+        "workerPeak": 28,
+        "saturatedNodes": [
+          "worker1:5432",
+          "worker2:5432",
+          "worker3:5432"
+        ],
+        "flaggedVsP1": [
+          "worker1",
+          "worker2"
+        ],
+        "flaggedVsP0": [
+          "worker1",
+          "worker2"
+        ]
+      },
+      {
+        "s": 1.0,
+        "layout": "A",
+        "rep": 3,
+        "clients": 18,
+        "committedPerSecond": 1567.8766666666668,
+        "uniform": true,
+        "maxShareDeviation": 0.0029913133800752445,
+        "driverCpuMean": 0.09626670782966916,
+        "workerPeak": 27,
+        "saturatedNodes": [
+          "worker1:5432",
+          "worker2:5432",
+          "worker3:5432"
+        ],
+        "flaggedVsP1": [
+          "worker1",
+          "worker2"
+        ],
+        "flaggedVsP0": [
+          "worker1",
+          "worker2"
+        ]
+      },
+      {
+        "s": 1.2,
+        "layout": "C",
+        "rep": 1,
+        "clients": 18,
+        "committedPerSecond": 1634.1766666666667,
+        "uniform": true,
+        "maxShareDeviation": 0.01086944871390877,
+        "driverCpuMean": 0.10480001990955845,
+        "workerPeak": 25,
+        "saturatedNodes": [
+          "worker2:5432",
+          "worker3:5432"
+        ],
+        "flaggedVsP1": [
+          "worker2"
+        ],
+        "flaggedVsP0": [
+          "worker2"
+        ]
+      },
+      {
+        "s": 1.2,
+        "layout": "C",
+        "rep": 2,
+        "clients": 18,
+        "committedPerSecond": 1644.5166666666667,
+        "uniform": true,
+        "maxShareDeviation": 0.01148345538898049,
+        "driverCpuMean": 0.10262225381003609,
+        "workerPeak": 26,
+        "saturatedNodes": [
+          "worker2:5432",
+          "worker3:5432"
+        ],
+        "flaggedVsP1": [
+          "worker2"
+        ],
+        "flaggedVsP0": [
+          "worker2"
+        ]
+      },
+      {
+        "s": 1.2,
+        "layout": "C",
+        "rep": 3,
+        "clients": 18,
+        "committedPerSecond": 1684.33,
+        "uniform": true,
+        "maxShareDeviation": 0.0118731760121914,
+        "driverCpuMean": 0.10065559815401125,
+        "workerPeak": 24,
+        "saturatedNodes": [
+          "worker2:5432",
+          "worker3:5432"
+        ],
+        "flaggedVsP1": [
+          "worker2"
+        ],
+        "flaggedVsP0": [
+          "worker2"
+        ]
+      },
+      {
+        "s": 1.2,
+        "layout": "A",
+        "rep": 1,
+        "clients": 18,
+        "committedPerSecond": 1504.5533333333333,
+        "uniform": true,
+        "maxShareDeviation": 0.0010132455012685226,
+        "driverCpuMean": 0.09874417394103373,
+        "workerPeak": 29,
+        "saturatedNodes": [
+          "worker1:5432",
+          "worker2:5432",
+          "worker3:5432"
+        ],
+        "flaggedVsP1": [
+          "worker1",
+          "worker2"
+        ],
+        "flaggedVsP0": [
+          "worker1",
+          "worker2"
+        ]
+      },
+      {
+        "s": 1.2,
+        "layout": "A",
+        "rep": 2,
+        "clients": 18,
+        "committedPerSecond": 1554.2633333333333,
+        "uniform": true,
+        "maxShareDeviation": 0.001990998254073728,
+        "driverCpuMean": 0.0955777843857072,
+        "workerPeak": 28,
+        "saturatedNodes": [
+          "worker1:5432",
+          "worker2:5432",
+          "worker3:5432"
+        ],
+        "flaggedVsP1": [
+          "worker1",
+          "worker2"
+        ],
+        "flaggedVsP0": [
+          "worker1",
+          "worker2"
+        ]
+      },
+      {
+        "s": 1.2,
+        "layout": "A",
+        "rep": 3,
+        "clients": 18,
+        "committedPerSecond": 1592.7233333333334,
+        "uniform": true,
+        "maxShareDeviation": 0.0022342695384507394,
+        "driverCpuMean": 0.09290002527933555,
+        "workerPeak": 30,
+        "saturatedNodes": [
+          "worker1:5432",
+          "worker2:5432",
+          "worker3:5432"
+        ],
+        "flaggedVsP1": [
+          "worker1",
+          "worker2"
+        ],
+        "flaggedVsP0": [
+          "worker1",
+          "worker2"
+        ]
+      },
+      {
+        "s": 1.25,
+        "layout": "C",
+        "rep": 1,
+        "clients": 18,
+        "committedPerSecond": 1699.07,
+        "uniform": true,
+        "maxShareDeviation": 0.012386357457417008,
+        "driverCpuMean": 0.10068893091980495,
+        "workerPeak": 25,
+        "saturatedNodes": [
+          "worker2:5432",
+          "worker3:5432"
+        ],
+        "flaggedVsP1": [
+          "worker2"
+        ],
+        "flaggedVsP0": [
+          "worker2"
+        ]
+      },
+      {
+        "s": 1.25,
+        "layout": "C",
+        "rep": 2,
+        "clients": 18,
+        "committedPerSecond": 1691.5466666666666,
+        "uniform": true,
+        "maxShareDeviation": 0.012678620284084174,
+        "driverCpuMean": 0.09923336866239725,
+        "workerPeak": 25,
+        "saturatedNodes": [
+          "worker2:5432",
+          "worker3:5432"
+        ],
+        "flaggedVsP1": [
+          "worker2"
+        ],
+        "flaggedVsP0": [
+          "worker2"
+        ]
+      },
+      {
+        "s": 1.25,
+        "layout": "C",
+        "rep": 3,
+        "clients": 18,
+        "committedPerSecond": 1689.5133333333333,
+        "uniform": true,
+        "maxShareDeviation": 0.012785525167266942,
+        "driverCpuMean": 0.09946661949495393,
+        "workerPeak": 24,
+        "saturatedNodes": [
+          "worker2:5432",
+          "worker3:5432"
+        ],
+        "flaggedVsP1": [
+          "worker2"
+        ],
+        "flaggedVsP0": [
+          "worker2"
+        ]
+      },
+      {
+        "s": 1.25,
+        "layout": "A",
+        "rep": 1,
+        "clients": 18,
+        "committedPerSecond": 1596.6866666666667,
+        "uniform": true,
+        "maxShareDeviation": 0.0021679137792227077,
+        "driverCpuMean": 0.09397779991424855,
+        "workerPeak": 28,
+        "saturatedNodes": [
+          "worker1:5432",
+          "worker2:5432",
+          "worker3:5432"
+        ],
+        "flaggedVsP1": [
+          "worker1",
+          "worker2"
+        ],
+        "flaggedVsP0": [
+          "worker1",
+          "worker2"
+        ]
+      },
+      {
+        "s": 1.25,
+        "layout": "A",
+        "rep": 2,
+        "clients": 18,
+        "committedPerSecond": 1557.6233333333332,
+        "uniform": true,
+        "maxShareDeviation": 0.0023801553284645283,
+        "driverCpuMean": 0.09690002710132258,
+        "workerPeak": 26,
+        "saturatedNodes": [
+          "worker1:5432",
+          "worker2:5432",
+          "worker3:5432"
+        ],
+        "flaggedVsP1": [
+          "worker1",
+          "worker2"
+        ],
+        "flaggedVsP0": [
+          "worker1",
+          "worker2"
+        ]
+      },
+      {
+        "s": 1.25,
+        "layout": "A",
+        "rep": 3,
+        "clients": 18,
+        "committedPerSecond": 1596.4566666666667,
+        "uniform": true,
+        "maxShareDeviation": 0.0013301322398275306,
+        "driverCpuMean": 0.09503336198969331,
+        "workerPeak": 28,
+        "saturatedNodes": [
+          "worker1:5432",
+          "worker2:5432",
+          "worker3:5432"
+        ],
+        "flaggedVsP1": [
+          "worker1",
+          "worker2"
+        ],
+        "flaggedVsP0": [
+          "worker1",
+          "worker2"
+        ]
+      },
+      {
+        "s": 1.3,
+        "layout": "C",
+        "rep": 1,
+        "clients": 18,
+        "committedPerSecond": 1688.46,
+        "uniform": true,
+        "maxShareDeviation": 0.013936081499044739,
+        "driverCpuMean": 0.10051116501893433,
+        "workerPeak": 25,
+        "saturatedNodes": [
+          "worker2:5432",
+          "worker3:5432"
+        ],
+        "flaggedVsP1": [
+          "worker2"
+        ],
+        "flaggedVsP0": [
+          "worker2"
+        ]
+      },
+      {
+        "s": 1.3,
+        "layout": "C",
+        "rep": 2,
+        "clients": 18,
+        "committedPerSecond": 1696.9933333333333,
+        "uniform": true,
+        "maxShareDeviation": 0.014206640257548253,
+        "driverCpuMean": 0.09874447498545226,
+        "workerPeak": 25,
+        "saturatedNodes": [
+          "worker2:5432",
+          "worker3:5432"
+        ],
+        "flaggedVsP1": [
+          "worker2"
+        ],
+        "flaggedVsP0": [
+          "worker2"
+        ]
+      },
+      {
+        "s": 1.3,
+        "layout": "C",
+        "rep": 3,
+        "clients": 18,
+        "committedPerSecond": 1649.8266666666666,
+        "uniform": true,
+        "maxShareDeviation": 0.013983933274196614,
+        "driverCpuMean": 0.10227781418458852,
+        "workerPeak": 24,
+        "saturatedNodes": [
+          "worker2:5432",
+          "worker3:5432"
+        ],
+        "flaggedVsP1": [
+          "worker2"
+        ],
+        "flaggedVsP0": [
+          "worker2"
+        ]
+      },
+      {
+        "s": 1.3,
+        "layout": "A",
+        "rep": 1,
+        "clients": 18,
+        "committedPerSecond": 1591.7133333333334,
+        "uniform": true,
+        "maxShareDeviation": 0.0013730732415750957,
+        "driverCpuMean": 0.09294445947790095,
+        "workerPeak": 28,
+        "saturatedNodes": [
+          "worker1:5432",
+          "worker2:5432",
+          "worker3:5432"
+        ],
+        "flaggedVsP1": [
+          "worker1",
+          "worker2"
+        ],
+        "flaggedVsP0": [
+          "worker1",
+          "worker2"
+        ]
+      },
+      {
+        "s": 1.3,
+        "layout": "A",
+        "rep": 2,
+        "clients": 18,
+        "committedPerSecond": 1596.9333333333334,
+        "uniform": true,
+        "maxShareDeviation": 0.0016658441629653908,
+        "driverCpuMean": 0.09361113298803289,
+        "workerPeak": 27,
+        "saturatedNodes": [
+          "worker1:5432",
+          "worker2:5432",
+          "worker3:5432"
+        ],
+        "flaggedVsP1": [
+          "worker1",
+          "worker2"
+        ],
+        "flaggedVsP0": [
+          "worker1",
+          "worker2"
+        ]
+      },
+      {
+        "s": 1.3,
+        "layout": "A",
+        "rep": 3,
+        "clients": 18,
+        "committedPerSecond": 1613.4633333333334,
+        "uniform": true,
+        "maxShareDeviation": 0.0025510238697132315,
+        "driverCpuMean": 0.09276668879616028,
+        "workerPeak": 28,
+        "saturatedNodes": [
+          "worker1:5432",
+          "worker2:5432",
+          "worker3:5432"
+        ],
+        "flaggedVsP1": [
+          "worker1",
+          "worker2"
+        ],
+        "flaggedVsP0": [
+          "worker1",
+          "worker2"
+        ]
+      },
+      {
+        "s": 1.4,
+        "layout": "C",
+        "rep": 1,
+        "clients": 18,
+        "committedPerSecond": 1562.22,
+        "uniform": true,
+        "maxShareDeviation": 0.014722032831520349,
+        "driverCpuMean": 0.1083222457722006,
+        "workerPeak": 25,
+        "saturatedNodes": [
+          "worker2:5432",
+          "worker3:5432"
+        ],
+        "flaggedVsP1": [
+          "worker2"
+        ],
+        "flaggedVsP0": [
+          "worker2"
+        ]
+      },
+      {
+        "s": 1.4,
+        "layout": "C",
+        "rep": 2,
+        "clients": 18,
+        "committedPerSecond": 1562.6466666666668,
+        "uniform": true,
+        "maxShareDeviation": 0.01468457042931992,
+        "driverCpuMean": 0.10820024990110051,
+        "workerPeak": 26,
+        "saturatedNodes": [
+          "worker2:5432",
+          "worker3:5432"
+        ],
+        "flaggedVsP1": [
+          "worker2"
+        ],
+        "flaggedVsP0": [
+          "worker2"
+        ]
+      },
+      {
+        "s": 1.4,
+        "layout": "C",
+        "rep": 3,
+        "clients": 18,
+        "committedPerSecond": 1542.72,
+        "uniform": true,
+        "maxShareDeviation": 0.014274432888883581,
+        "driverCpuMean": 0.10993336189841808,
+        "workerPeak": 24,
+        "saturatedNodes": [
+          "worker2:5432",
+          "worker3:5432"
+        ],
+        "flaggedVsP1": [
+          "worker2"
+        ],
+        "flaggedVsP0": [
+          "worker2"
+        ]
+      },
+      {
+        "s": 1.4,
+        "layout": "A",
+        "rep": 1,
+        "clients": 18,
+        "committedPerSecond": 1482.3766666666668,
+        "uniform": true,
+        "maxShareDeviation": 0.001320414997693975,
+        "driverCpuMean": 0.10365557188960058,
+        "workerPeak": 28,
+        "saturatedNodes": [
+          "worker1:5432",
+          "worker2:5432",
+          "worker3:5432"
+        ],
+        "flaggedVsP1": [
+          "worker1",
+          "worker2"
+        ],
+        "flaggedVsP0": [
+          "worker1",
+          "worker2"
+        ]
+      },
+      {
+        "s": 1.4,
+        "layout": "A",
+        "rep": 2,
+        "clients": 18,
+        "committedPerSecond": 1462.92,
+        "uniform": true,
+        "maxShareDeviation": 0.0014482478026481838,
+        "driverCpuMean": 0.1042222467471065,
+        "workerPeak": 28,
+        "saturatedNodes": [
+          "worker1:5432",
+          "worker2:5432",
+          "worker3:5432"
+        ],
+        "flaggedVsP1": [
+          "worker1",
+          "worker2"
+        ],
+        "flaggedVsP0": [
+          "worker1",
+          "worker2"
+        ]
+      },
+      {
+        "s": 1.4,
+        "layout": "A",
+        "rep": 3,
+        "clients": 18,
+        "committedPerSecond": 1471.42,
+        "uniform": true,
+        "maxShareDeviation": 0.001455618362682154,
+        "driverCpuMean": 0.10342225532148082,
+        "workerPeak": 29,
+        "saturatedNodes": [
+          "worker1:5432",
+          "worker2:5432",
+          "worker3:5432"
+        ],
+        "flaggedVsP1": [
+          "worker1",
+          "worker2"
+        ],
+        "flaggedVsP0": [
+          "worker1",
+          "worker2"
+        ]
+      }
+    ],
+    "nonUniform": [],
+    "flaggedVsP1": [
+      "s=1.0 C rep 1: ['worker1', 'worker2']",
+      "s=1.0 C rep 2: ['worker1', 'worker2']",
+      "s=1.0 C rep 3: ['worker1', 'worker2']",
+      "s=1.0 A rep 1: ['worker1', 'worker2']",
+      "s=1.0 A rep 2: ['worker1', 'worker2']",
+      "s=1.0 A rep 3: ['worker1', 'worker2']",
+      "s=1.2 C rep 1: ['worker2']",
+      "s=1.2 C rep 2: ['worker2']",
+      "s=1.2 C rep 3: ['worker2']",
+      "s=1.2 A rep 1: ['worker1', 'worker2']",
+      "s=1.2 A rep 2: ['worker1', 'worker2']",
+      "s=1.2 A rep 3: ['worker1', 'worker2']",
+      "s=1.25 C rep 1: ['worker2']",
+      "s=1.25 C rep 2: ['worker2']",
+      "s=1.25 C rep 3: ['worker2']",
+      "s=1.25 A rep 1: ['worker1', 'worker2']",
+      "s=1.25 A rep 2: ['worker1', 'worker2']",
+      "s=1.25 A rep 3: ['worker1', 'worker2']",
+      "s=1.3 C rep 1: ['worker2']",
+      "s=1.3 C rep 2: ['worker2']",
+      "s=1.3 C rep 3: ['worker2']",
+      "s=1.3 A rep 1: ['worker1', 'worker2']",
+      "s=1.3 A rep 2: ['worker1', 'worker2']",
+      "s=1.3 A rep 3: ['worker1', 'worker2']",
+      "s=1.4 C rep 1: ['worker2']",
+      "s=1.4 C rep 2: ['worker2']",
+      "s=1.4 C rep 3: ['worker2']",
+      "s=1.4 A rep 1: ['worker1', 'worker2']",
+      "s=1.4 A rep 2: ['worker1', 'worker2']",
+      "s=1.4 A rep 3: ['worker1', 'worker2']"
+    ],
+    "flaggedVsP0": [
+      "s=1.0 C rep 1: ['worker1', 'worker2']",
+      "s=1.0 C rep 2: ['worker1', 'worker2']",
+      "s=1.0 C rep 3: ['worker1', 'worker2']",
+      "s=1.0 A rep 1: ['worker1', 'worker2']",
+      "s=1.0 A rep 2: ['worker1', 'worker2']",
+      "s=1.0 A rep 3: ['worker1', 'worker2']",
+      "s=1.2 C rep 1: ['worker2']",
+      "s=1.2 C rep 2: ['worker2']",
+      "s=1.2 C rep 3: ['worker2']",
+      "s=1.2 A rep 1: ['worker1', 'worker2']",
+      "s=1.2 A rep 2: ['worker1', 'worker2']",
+      "s=1.2 A rep 3: ['worker1', 'worker2']",
+      "s=1.25 C rep 1: ['worker2']",
+      "s=1.25 C rep 2: ['worker2']",
+      "s=1.25 C rep 3: ['worker2']",
+      "s=1.25 A rep 1: ['worker1', 'worker2']",
+      "s=1.25 A rep 2: ['worker1', 'worker2']",
+      "s=1.25 A rep 3: ['worker1', 'worker2']",
+      "s=1.3 C rep 1: ['worker2']",
+      "s=1.3 C rep 2: ['worker2']",
+      "s=1.3 C rep 3: ['worker2']",
+      "s=1.3 A rep 1: ['worker1', 'worker2']",
+      "s=1.3 A rep 2: ['worker1', 'worker2']",
+      "s=1.3 A rep 3: ['worker1', 'worker2']",
+      "s=1.4 C rep 1: ['worker2']",
+      "s=1.4 C rep 2: ['worker2']",
+      "s=1.4 C rep 3: ['worker2']",
+      "s=1.4 A rep 1: ['worker1', 'worker2']",
+      "s=1.4 A rep 2: ['worker1', 'worker2']",
+      "s=1.4 A rep 3: ['worker1', 'worker2']"
+    ],
+    "driverCpuMax": 0.10993336189841808,
+    "workerPeakMax": 30
+  },
+  "caveat": "small sample: a one-sided sign test needs, for p <= 0.05, at least 5 of 5, 6 of 6, 7 of 7, 7 of 8, 8 of 9, 9 of 10 or 10 of 12 agreements; with 4 or fewer decided points no result is significant (plan 4.1)",
+  "session": "bench-runs/vm/validation/min-rtt0.5-20261229T095716Z",
+  "rankingPath": "docs/p4.0c/ranking-20261227T233516Z/ranking.json"
+}
