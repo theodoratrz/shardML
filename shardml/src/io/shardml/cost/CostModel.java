@@ -77,6 +77,11 @@ public final class CostModel {
 	// Phase 4 (P4.0b): skewAndLoad's load split by touch kind, and statements per transaction by kind with their
 	// entry-node counts (TouchProfile). The same walk; nothing SkewAndLoad or CostReport report changes
 	public TouchProfile touchProfile(Layout layout, Workload workload, long rankOffset) {
+		return touchProfile(layout, workload, rankOffset, true);
+	}
+
+	// with templates: each template's own profile too, from the same workload with that template alone
+	private TouchProfile touchProfile(Layout layout, Workload workload, long rankOffset, boolean templates) {
 		CostInputs.check(layout, workload);
 		budget(layout, workload, true);
 		ByKind byKind = new ByKind(layout.nodes().size());
@@ -106,8 +111,16 @@ public final class CostModel {
 			java.util.Arrays.fill(each, byKind.statements[k.ordinal()] / nodes.size());
 			entry.add(new TouchProfile.KindNodes(k, values(nodes, each)));
 		}
+		List<TouchProfile.Template> each = new ArrayList<>();
+		if (templates)
+			for (Transaction t : workload.transactions()) {
+				Workload alone = new Workload(workload.name(), workload.params(), workload.domains(), workload.tables(),
+						List.of(t), workload.schema());
+				each.add(new TouchProfile.Template(t.name(), t.weight() / totalWeight,
+						touchProfile(layout, alone, rankOffset, false)));
+			}
 		return new TouchProfile(layout.name(), workload.name(), rankOffset, nodes.stream().map(Node::name).toList(), touches,
-				statements, byKind.repartitions, entry, twoPhase, values(nodes, participation));
+				statements, byKind.repartitions, entry, twoPhase, values(nodes, participation), each);
 	}
 
 	// what touchProfile collects from the load walk: touches per kind and node, statements per kind, repartitions

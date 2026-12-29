@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The minimum subset's closed-loop session (plan section 6, P4.7; sections 1.2 to 1.4; amendments 9, 11, 13, 18).
+"""The minimum subset's closed-loop session (plan section 6, P4.7; sections 1.2 to 1.4; amendments 9, 11, 13, 18-20).
 
     python3 bench/validation/session.py --rtt 0.5
 
@@ -9,12 +9,10 @@ execution on and unnamed statements (amendment 11), 3 repetitions of 120 s warm-
   1. deploy and load both layouts on the same cluster (bench/validation/run.sh deploy; the loader's row check,
      plan 2.5, stops the session on a mismatch);
   2. saturation probes per layout, C then A (plan 1.2, amendment 9): one run per client count in 9, 18, 33, 66,
-     129, 30 s warm-up + 60 s measured, with two caps:
-       - amendment 11, point 8: a layout whose statements include a multi-shard one runs at most 9 clients, or 18
-         when none touches more than 4 shards (from the model's touch profile of that layout at that point);
-       - amendment 13, point 3: the ladder stops at the first step whose run has a worker above 240 client
-         backends (backendPeak); that step is not a candidate;
-     the plateau N per layout: the smallest N within 3% of the largest probe throughput;
+     129, 30 s warm-up + 60 s measured. Amendment 11, point 8's client cap does not apply to banking (amendment
+     20, point 1): the full ladder runs, with amendment 13, point 3's cap: the ladder stops at the first step whose
+     run has a worker above 240 client backends (backendPeak); that step is not a candidate. The plateau N per
+     layout: the smallest N within 3% of the largest probe throughput;
   3. the measured runs, interleaved C, A, A, C, C, A (plan 1.3), each layout at its plateau N; a layout with a
      measured run above 240 backends is measured again, 3 runs, one step down (amendment 13, point 4); if that is
      over too, the layout's point is a gap;
@@ -92,27 +90,6 @@ def interleave(reps):
     return seq
 
 
-def client_cap(profile):
-    """Amendment 11, point 8 for one layout at one point, from its model touch profile: None (no multi-shard
-    statement), 18 (none touches more than 4 shards) or 9.
-
-    >>> t = {k: {"w1": 0, "w2": 0, "w3": 0} for k in ("unrouted_read", "unrouted_write")}
-    >>> client_cap({"statements": {"unrouted_read": 0, "unrouted_write": 0}, "touches": t})
-    >>> t["unrouted_read"] = {"w1": 0.22, "w2": 0.22, "w3": 0.2}
-    >>> client_cap({"statements": {"unrouted_read": 0.02, "unrouted_write": 0}, "touches": t})
-    9
-    >>> t["unrouted_read"] = {"w1": 0.04, "w2": 0.04, "w3": 0.0}
-    >>> client_cap({"statements": {"unrouted_read": 0.02, "unrouted_write": 0}, "touches": t})
-    18
-    """
-    st = profile["statements"]["unrouted_read"] + profile["statements"]["unrouted_write"]
-    if st <= 0:
-        return None
-    t = profile["touches"]
-    shards = sum(t[k][n] for k in ("unrouted_read", "unrouted_write") for n in t[k]) / st
-    return 18 if shards <= 4 + 1e-9 else 9
-
-
 def ladder(steps, cap):
     """The probe steps at or below the cap.
 
@@ -169,9 +146,26 @@ def summary(rundir):
         "uniform": manifest["entryShares"]["uniform"],
         "maxShareDeviation": manifest["entryShares"]["maxShareDeviation"],
         "saturatedNodes": manifest["clusterCpu"].get("saturatedNodes"),
+        "nodeCpu": {n: v["mean"] for n, v in (manifest["clusterCpu"].get("nodes") or {}).items()},
+        "hotKeys": hot_keys(manifest),
         "driverCpuMean": (result.get("driverCpu") or {}).get("mean"),
         "workerPeak": worker_peak(manifest),
     }
+
+
+def hot_keys(manifest, top=10):
+    """The run's top tenants by statements (citus_stat_tenants, after the window): recorded and reported, not
+    compared with the model's distribution (amendment 20, point 2).
+
+    >>> hot_keys({"counters": {"after": {"tenants": {"top": [{"tenant": "1", "nodeid": 2, "statements": 5,
+    ...     "reads": 1, "colocationId": 1}]}}}})
+    [{'tenant': '1', 'colocationId': 1, 'nodeid': 2, 'statements': 5, 'reads': 1}]
+    >>> hot_keys({"counters": {"after": {}}})
+    []
+    """
+    rows = ((manifest.get("counters") or {}).get("after") or {}).get("tenants", {}).get("top") or []
+    rows = sorted(rows, key=lambda r: -r.get("statements", 0))[:top]
+    return [{k: r.get(k) for k in ("tenant", "colocationId", "nodeid", "statements", "reads")} for r in rows]
 
 
 def scaled_inputs(dest, scale):
@@ -194,7 +188,7 @@ class Session:
         self.retunes = 0
         self.inputs = base / "inputs"
         self.cluster = "local" if a.local else "phase4"
-        self.plan = {"plan": "section 6 P4.7 (closed loop); sections 1.2-1.4, 2.5, 2.6; amendments 9, 11, 13, 18",
+        self.plan = {"plan": "section 6 P4.7 (closed loop); sections 1.2-1.4, 2.5, 2.6; amendments 9, 11, 13, 18, 19, 20",
                      "rtt": a.rtt, "offset": a.offset, "points": list(a.points), "steps": list(a.steps),
                      "within": WITHIN, "reps": a.reps, "order": [list(x) for x in interleave(a.reps)],
                      "warmup": a.warmup, "duration": a.duration, "probeWarmup": a.probe_warmup,
@@ -249,16 +243,6 @@ class Session:
         if proc.returncode != 0 or "PASSED" not in proc.stdout:
             raise Stopped(f"s={s}: the distribution check (plan 2.3) failed; see {out / 'distributions.txt'}")
 
-    def profile(self, s, layout):
-        model = self.inputs / ("banking-by-customer.shardml" if layout == "C" else "banking-by-account.shardml")
-        proc = subprocess.run([self.java(), "-jar", self.jar("shardml.bench/target/*-driver.jar"), "touches", "--json",
-                               "--set", f"s={s}", "--rank-offset", str(self.a.offset),
-                               str(self.inputs / "banking.workload"), str(model)],
-                              capture_output=True, text=True)
-        if proc.returncode != 0:
-            raise Stopped(f"s={s} {layout}: driver touches failed")
-        return json.loads(proc.stdout)
-
     def one_run(self, s, layout, clients, rep, warmup, duration, out, local_exec="on"):
         """One measure call, checked. Returns the run's summary; raises Stopped on a failed check."""
         what = f"s={s} {layout} clients {clients} rep {rep}" + (" (diagnostic, local execution off)" if local_exec == "off" else "")
@@ -291,7 +275,7 @@ class Session:
             raise Stopped(f"s={s}: deploy or load failed (exit {code}); see {pdir / 'deploy' / 'harness.log'}")
         self.log(f"s={s}: deployed and loaded; " + " | ".join(l for l in output.splitlines() if " load " in l))
         for layout in ("C", "A"):
-            cap = client_cap(self.profile(s, layout))
+            cap = None  # amendment 20, point 1: no client cap for banking
             steps = ladder(a.steps, cap)
             probes, over = {}, None
             for n in steps:

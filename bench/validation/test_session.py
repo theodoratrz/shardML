@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
-"""Tests of bench/validation/session.py with a fake harness (no cluster, no driver): the probe ladder and its caps,
-the plateau, the interleaving, the slot-cap re-measure, the diagnostic runs and fail-fast."""
+"""Tests of bench/validation/session.py with a fake harness (no cluster, no driver): the probe ladder (no client
+cap for banking, amendment 20; the slot cap), the plateau, the interleaving, the slot-cap re-measure, the
+diagnostic runs and fail-fast."""
 import argparse
 import json
 import pathlib
@@ -10,13 +11,6 @@ import tempfile
 HERE = pathlib.Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import session as vs  # noqa: E402
-
-C_PROFILE = {"statements": {"unrouted_read": 0.0, "unrouted_write": 0.0},
-             "touches": {"unrouted_read": {"w1": 0, "w2": 0, "w3": 0}, "unrouted_write": {"w1": 0, "w2": 0, "w3": 0}}}
-A_PROFILE = {"statements": {"unrouted_read": 0.02, "unrouted_write": 0.0},
-             "touches": {"unrouted_read": {"w1": 0.2, "w2": 0.22, "w3": 0.22},
-                         "unrouted_write": {"w1": 0, "w2": 0, "w3": 0}}}
-
 
 def args(**kw):
     a = argparse.Namespace(rtt="0.5", points=[1.25], offset=0, reps=3, steps=(9, 18, 33, 66, 129), warmup=120,
@@ -38,9 +32,6 @@ class Fake(vs.Session):
     def distributions(self, s):
         self.calls.append(("distributions", s))
 
-    def profile(self, s, layout):
-        return C_PROFILE if layout == "C" else A_PROFILE
-
     def harness(self, cmd, out, **env):
         env = {k: str(v) for k, v in env.items()}
         self.calls.append((cmd, env.get("LAYOUT"), env.get("CLIENTS"), env.get("REP"), env.get("LOCAL_EXEC"),
@@ -56,7 +47,8 @@ class Fake(vs.Session):
         manifest = {"cluster": {"nodes": {"w1": {"counterSettings": {"citus.enable_local_execution": le}}},
                                 "emulation": {"emulated": True}, "errors": []}, "emulated": True,
                     "counters": {"before": {"errors": []}, "after": {"errors": []}},
-                    "clusterCpu": {"valid": False, "saturatedNodes": [], "errors": []},
+                    "clusterCpu": {"valid": False, "saturatedNodes": [], "errors": [],
+                                   "nodes": {"worker1:5432": {"mean": 0.5}}},
                     "entryShares": {"uniform": True, "maxShareDeviation": 0.0},
                     "backendPeak": {"peak": {"worker1": peak, "worker2": 10, "worker3": 10}}}
         ok = not (self.fail and self.fail == (layout, clients, le))
@@ -69,8 +61,9 @@ class Fake(vs.Session):
 
 
 def tp(layout, clients):
-    # C rises to 33 clients and then flattens; A is capped at 9 (amendment 11, point 8)
-    return {"C": {9: 900.0, 18: 1500.0, 33: 1800.0, 66: 1810.0, 129: 1790.0}, "A": {9: 1200.0}}[layout][clients]
+    # C rises to 33 clients and then flattens; A still rises at 129, the top step
+    return {"C": {9: 900.0, 18: 1500.0, 33: 1800.0, 66: 1810.0, 129: 1790.0},
+            "A": {9: 1200.0, 18: 1700.0, 33: 1900.0, 66: 2000.0, 129: 2200.0}}[layout][clients]
 
 
 def new(**kw):
@@ -87,14 +80,18 @@ def test_ladder_plateau_interleave_diagnostic():
     s.point(1.25)
     m = measures(s)
     probes = [(c[1], c[2]) for c in m if c[5] == "60" and c[4] == "on"]
-    assert probes == [("C", "9"), ("C", "18"), ("C", "33"), ("C", "66"), ("C", "129"), ("A", "9")], probes
+    ladder = ["9", "18", "33", "66", "129"]
+    assert probes == [("C", n) for n in ladder] + [("A", n) for n in ladder], probes
     rec = s.plan["pointsDone"]["1.25"]["layouts"]
-    assert rec["C"]["plateau"] == 33 and rec["A"]["plateau"] == 9 and rec["A"]["clientCap"] == 9
+    assert rec["C"]["plateau"] == 33 and rec["A"]["plateau"] == 129
+    assert rec["C"]["clientCap"] is None and rec["A"]["clientCap"] is None
     measured = [(c[1], c[2], c[3]) for c in m if c[5] == "300"]
-    assert measured == [("C", "33", "1"), ("A", "9", "1"), ("A", "9", "2"), ("C", "33", "2"), ("C", "33", "3"),
-                        ("A", "9", "3")], measured
+    assert measured == [("C", "33", "1"), ("A", "129", "1"), ("A", "129", "2"), ("C", "33", "2"), ("C", "33", "3"),
+                        ("A", "129", "3")], measured
     diag = [(c[1], c[2]) for c in m if c[4] == "off"]
-    assert diag == [("C", "33"), ("A", "9")]
+    assert diag == [("C", "33"), ("A", "129")]
+    r = rec["C"]["measured"][0]
+    assert r["nodeCpu"] == {"worker1:5432": 0.5} and r["hotKeys"] == []
     assert s.calls[0] == ("distributions", 1.25) and s.calls[1][0] == "deploy"
 
 

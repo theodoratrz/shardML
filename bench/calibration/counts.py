@@ -23,12 +23,13 @@ driver counts every transaction it executes. Checked against the model, per tran
 Allowed deviation, per check: |measured - N m| <= C k + 4 sqrt(N v), where
   - m: the model's count per transaction;
   - C k: one transaction per client at the window's edges (C clients; k: the most one transaction can add to
-    this count: the transaction's touches of that kind, its statements, or 1 for 2PC), for a transaction
-    whose counters straddle a snapshot;
-  - 4 sqrt(N v): four standard deviations of the sum of N independent transactions. v: the per-transaction
-    variance, from the model's own probabilities: for the routed and reference touches on a node, r m - m^2
-    (r: relations per such statement; exact for one statement per transaction, and 0 when the node is
-    certain, as for pinned tables), for 2PC p (1 - p), and 0 for unrouted touches and statement counts.
+    this count, a maximum over the workload's templates, from the touch profile's `templates`: its touches of
+    that kind (on a node: its unrouted touches there plus all its routed and reference ones), its statements,
+    or 1 for 2PC), for a transaction whose counters straddle a snapshot;
+  - 4 sqrt(N v): four standard deviations of the sum of N independent transactions. v = k m - m^2 (plan
+    amendment 19): the largest variance a per-transaction count in [0, k] with mean m can have, so it bounds a
+    template mix too. It equals amendment 3's values where those are exact: p (1 - p) for 2PC (k = 1), r m - m^2
+    for a single-statement touch (k = r), and 0 for a certain count (m = k).
 
 Not checked, listed with both numbers: entering through the workers (mode b) with Citus local execution on
 (its default), a statement whose shard is on the entry worker runs there without a connection, and that
@@ -147,10 +148,26 @@ def main():
     touched = delta(s1["touches"], s0["touches"])
     kinds = model["touches"]
     statements = model["statements"]
+    # k (amendment 19): the most one transaction can add to a count, a maximum over the templates; a touch
+    # profile without templates (written before them) is one template, which every calibration workload is
+    templates = model.get("templates") or [{"touches": kinds, "statements": statements}]
+
+    def most(count):
+        return max(count(tp) for tp in templates)
+
+    def side_kinds(side):
+        return [k for k in kinds if k.endswith("_" + side)]
+
+    def on_node(tp, side, n):
+        # unrouted touches land on every node they name; a routed or reference statement's could all land on n
+        return sum(tp["touches"][k][n] if k.startswith("unrouted") else sum(tp["touches"][k].values())
+                   for k in side_kinds(side))
+
     checks = []
 
-    def check(what, m, k, v, measured, note=""):
+    def check(what, m, k, measured, note=""):
         expected = N * m
+        v = k * m - m * m  # amendment 19: the bound on a count in [0, k] with mean m
         allowed = C * k + 4 * math.sqrt(N * max(v, 0.0))
         ok = abs(measured - expected) <= allowed
         checks.append({"check": what, "expected": round(expected, 3), "allowed": round(allowed, 3), "measured": measured,
@@ -163,12 +180,12 @@ def main():
     per_node_blind = a.entry == "workers" and a.local_execution == "on"
     blind_note = "not checked: local execution on the entry worker is invisible here (mode b)"
 
-    def per_node(what, m, k, v, measured):
+    def per_node(what, m, k, measured):
         if per_node_blind:
             checks.append({"check": what, "expected": round(N * m, 3), "allowed": None, "measured": measured, "ok": True,
                            "note": blind_note})
         else:
-            check(what, m, k, v, measured)
+            check(what, m, k, measured)
 
     mode_a_ref = a.entry == "coordinator" and sum(kinds["reference_read"].values()) > 0
     # mode (b), local execution on, standalone reference reads only: reads per worker = reads entered through it
@@ -182,18 +199,13 @@ def main():
             sent[target_node[t["target"]]] = sent.get(target_node[t["target"]], 0) + t["statements"]
     ref_entry_check = per_node_blind and only_ref_reads and bool(sent)
     for side in ("read", "write"):
-        group = [k for k in kinds if k.endswith("_" + side)]
-        per_txn = sum(sum(kinds[k].values()) for k in group)  # k: a transaction's touches of this side
-        # relations per routed or reference statement of this side, for the variance
-        random_kinds = [k for k in group if not k.startswith("unrouted")]
-        random_statements = sum(statements[k] for k in random_kinds)
-        random_touches = sum(sum(kinds[k].values()) for k in random_kinds)
-        r = random_touches / random_statements if random_statements else 0
+        group = side_kinds(side)
+        per_txn = sum(sum(kinds[k].values()) for k in group)
+        k_side = most(lambda tp: sum(sum(tp["touches"][k].values()) for k in group))
         for n, host in node_host.items():
             if side == "read" and mode_a_ref:
                 continue
             m = sum(kinds[k][n] for k in group)
-            mr = sum(kinds[k][n] for k in random_kinds)
             if side == "read" and ref_entry_check:
                 r_ref = sum(kinds["reference_read"].values()) / statements["reference_read"]
                 measured = touched.get((host, side), 0)
@@ -203,10 +215,11 @@ def main():
                                "ok": abs(measured - expected) <= C * r_ref,
                                "note": "reference reads entered through %s (local execution on); model 1/n: %.1f" % (host, N * m)})
                 continue
-            per_node("%s touches on %s" % (side, n), m, per_txn, r * mr - mr * mr, touched.get((host, side), 0))
+            per_node("%s touches on %s" % (side, n), m, most(lambda tp: on_node(tp, side, n)),
+                     touched.get((host, side), 0))
         if side == "read" and mode_a_ref:
             total = sum(v for (h, sd), v in touched.items() if sd == "read")
-            check("read touches, all nodes (coordinator included)", per_txn, per_txn, 0, total,
+            check("read touches, all nodes (coordinator included)", per_txn, k_side, total,
                   "mode (a): standalone reference reads run on the coordinator's copy")
         for (h, sd), v in sorted(touched.items()):
             if sd == side and h not in layout_hosts:
@@ -216,14 +229,15 @@ def main():
     multi = statements["unrouted_read"] + statements["unrouted_write"]
     c = delta(s1["counters"], s0["counters"])
     if c:
-        check("single-shard statements (entry nodes)", single, single + multi, 0, c["single"])
-        check("multi-shard statements (entry nodes)", multi, single + multi, 0, c["multi"])
+        k_st = most(lambda tp: sum(tp["statements"].values()))  # a transaction's statements
+        check("single-shard statements (entry nodes)", single, k_st, c["single"])
+        check("multi-shard statements (entry nodes)", multi, k_st, c["multi"])
     p2 = model["two_phase"]
-    check("2PC transactions", p2, 1, p2 * (1 - p2), s1["twopc"] - s0["twopc"])
+    check("2PC transactions", p2, 1, s1["twopc"] - s0["twopc"])
     tn = delta(s1["twopc_node"], s0["twopc_node"])
     for n, host in node_host.items():
         q = model["two_phase_participation"][n]
-        per_node("2PC transactions with %s a participant" % n, q, 1, q * (1 - q), tn.get(host, 0))
+        per_node("2PC transactions with %s a participant" % n, q, 1, tn.get(host, 0))
     for h in sorted(set(tn) - layout_hosts):
         listed("2PC transactions with %s a participant (not a layout node)" % h, tn[h])
 

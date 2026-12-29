@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""The minimum subset's closed-loop analysis (plan sections 4.1 and 4.2, H1 and H3; section 6, P4.7; amendment 18).
+"""The minimum subset's closed-loop analysis (plan sections 4.1 and 4.2, H1 and H3; section 6, P4.7; amendments 18
+and 20).
 Committed before any validation run.
 
     python3 bench/validation/analyze.py SESSION_DIR OUT_DIR [--ranking RANKING_JSON]
@@ -25,6 +26,11 @@ Measured s*_m (plan 4.1, amendment 18, point 3): where the mean difference A - C
 interpolation between adjacent points; the bootstrap gives its 95% interval over the resamples that have a
 crossing, and the share of resamples with one. H3 at offset 0 (plan 4.2) is computed against P1's s* and printed
 as provisional: the minimum subset's grid (1.0 to 1.4) is narrower than H3's [0.9, 1.5], so it is not scored here.
+Reported beside each point, not judged (amendment 20, point 3): per layout its plateau N and probes; "plateau at
+the top step" when the plateau is the highest step it ran (129, or the last below the slot cap), so throughput was
+still rising; "bottleneck not saturated" when P1's predicted bottleneck (and P0's, where it differs) is not
+saturated (mean CPU over the measured window above 0.85 of its cores, section 2.6) in a measured run, with its mean
+CPU; and the top hot keys (citus_stat_tenants), recorded, not compared or scored (amendment 20, point 2).
 Diagnostics, reported, not judged: section 2.6's saturation flag (a saturated node other than the predicted
 bottleneck, P1's and P0's, or the coordinator), entry-share uniformity (amendment 3), the driver's CPU, the peak
 client backends, and the diagnostic runs' count checks.
@@ -47,6 +53,8 @@ RESAMPLES = 10_000
 SEED = 1
 LEVEL = {"0": "native", "native": "native", "0.5": "0.5", "2": "2"}
 H3_RANGE = (0.9, 1.5)
+SATURATED = 0.85  # section 2.6, CpuSampler.THRESHOLD
+WORKER = {"w1": "worker1", "w2": "worker2", "w3": "worker3"}
 
 
 def mean(xs):
@@ -179,13 +187,53 @@ def saturation_flags(run, predicted):
     return [node(n) for n in (run.get("saturatedNodes") or []) if node(n) != predicted]
 
 
+def cpu_of(run, name):
+    """A run's mean CPU (share of its cores) on the node called name, or None.
+
+    >>> cpu_of({"nodeCpu": {"worker2:5432": 0.91}}, "worker2"), cpu_of({}, "worker2")
+    (0.91, None)
+    """
+    return next((v for n, v in (run.get("nodeCpu") or {}).items() if node(n) == name), None)
+
+
+def layout_report(L, p1, p0):
+    """Amendment 20, point 3 for one layout at one point: its plateau, whether that is the top step it ran, and its
+    predicted bottlenecks' CPU in the measured runs.
+
+    >>> L = {"probes": {"9": 1.0, "18": 2.0}, "plateau": 18, "overCapStep": None,
+    ...      "measured": [{"nodeCpu": {"worker1:5432": 0.97, "worker2:5432": 0.6}, "hotKeys": []}]}
+    >>> r = layout_report(L, "worker1", "worker2")
+    >>> r["plateauAtTop"], r["bottleneckNotSaturated"], r["bottleneckCpu"]
+    (True, ['P0 worker2'], {'P1 worker1': 0.97, 'P0 worker2': 0.6})
+    """
+    steps = sorted(int(n) for n in (L.get("probes") or {}))
+    top = steps[-1] if steps else None
+    named = [("P1", p1)] + ([("P0", p0)] if p0 != p1 else [])
+    cpu, unsat = {}, []
+    for pred, name in named:
+        vals = [cpu_of(r, name) for r in L.get("measured", [])]
+        vals = [v for v in vals if v is not None]
+        cpu[f"{pred} {name}"] = mean(vals) if vals else None
+        if vals and any(v <= SATURATED for v in vals):
+            unsat.append(f"{pred} {name}")
+    busiest = {}
+    for r in L.get("measured", []):
+        for n, v in (r.get("nodeCpu") or {}).items():
+            busiest.setdefault(node(n), []).append(v)
+    hot = (L.get("measured") or [{}])[0].get("hotKeys") or []
+    return {"plateau": L.get("plateau"), "probes": L.get("probes"), "topStep": top, "overCapStep": L.get("overCapStep"),
+            "plateauAtTop": top is not None and L.get("plateau") == top, "bottleneckCpu": cpu,
+            "bottleneckNotSaturated": unsat, "nodeCpu": {n: mean(v) for n, v in sorted(busiest.items())},
+            "hotKeys": hot}
+
+
 def analyse(plan, table, resamples=RESAMPLES, seed=SEED):
     level = LEVEL[str(plan["rtt"])]
     offset = plan["offset"]
     rows = {r["s"]: r for r in table["rows"]
             if r["example"] == "banking" and r["level"] == level and r["offset"] == offset}
     s_star = next((x for x in table["sStar"] if x["level"] == level and x["offset"] == offset), None)
-    points, missing, diag = [], [], []
+    points, missing, diag, lays = [], [], [], {}
     for key, rec in sorted(plan["pointsDone"].items(), key=lambda kv: float(kv[0])):
         s = float(key)
         if s not in rows:
@@ -199,8 +247,9 @@ def analyse(plan, table, resamples=RESAMPLES, seed=SEED):
         points.append((s, runs["C"], runs["A"]))
         for l in ("C", "A"):
             lay = rows[s]["layouts"][l]
-            p1 = {"w1": "worker1", "w2": "worker2", "w3": "worker3"}[lay["P1_bottleneck"]]
-            p0 = {"w1": "worker1", "w2": "worker2", "w3": "worker3"}[lay["P0_maxNode"]]
+            p1 = WORKER[lay["P1_bottleneck"]]
+            p0 = WORKER[lay["P0_maxNode"]]
+            lays.setdefault(s, {})[l] = layout_report(layouts[l], p1, p0)
             for r in layouts[l]["measured"]:
                 diag.append({"s": s, "layout": l, "rep": r["rep"], "clients": r["clients"],
                              "committedPerSecond": r["committedPerSecond"], "uniform": r["uniform"],
@@ -222,7 +271,7 @@ def analyse(plan, table, resamples=RESAMPLES, seed=SEED):
             "ratio": ma / mc, "ratioCI": [percentile(q, 0.025), percentile(q, 0.975)], "decided": decided,
             "measuredWinner": measured, "P0": row["P0_winner"], "P1": row["P1_winner"],
             "P1ratio": row["P1_ratio"], "P0right": (row["P0_winner"] == measured) if decided else None,
-            "P1right": (row["P1_winner"] == measured) if decided else None})
+            "P1right": (row["P1_winner"] == measured) if decided else None, "layouts": lays[s]})
     decided = [p for p in out_points if p["decided"]]
     scores = {}
     for pred in ("P1", "P0"):
@@ -285,6 +334,16 @@ def text(rep):
                    f"{p['P1'] or '-':>3} {_f(p['P1ratio'], '.3f'):>6}")
     for m in rep["missing"]:
         out.append(f"{m['s']:>5} missing: {m['reason']}")
+    out += ["", "Per layout (amendment 20, point 3: reported, not judged; CPU is a share of the node's cores):"]
+    for p in rep["points"]:
+        for l in ("C", "A"):
+            r = p["layouts"][l]
+            cpu = ", ".join(f"{k} {_f(v, '.2f')}" for k, v in r["bottleneckCpu"].items())
+            flags = ([f"plateau at the top step ({r['topStep']}): still rising"] if r["plateauAtTop"] else []) + \
+                [f"bottleneck not saturated: {x}" for x in r["bottleneckNotSaturated"]]
+            hot = ", ".join(f"{h['tenant']} ({h['statements']})" for h in r["hotKeys"][:3]) or "none recorded"
+            out.append(f"{p['s']:>5} {l}: plateau {r['plateau']} clients (probes {r['probes']}); bottleneck CPU {cpu}; "
+                       f"{'; '.join(flags) or 'no saturation flag'}; top hot keys (statements, rep 1): {hot}")
     out.append("")
     for pred, sc in rep["scores"].items():
         pct = "" if sc["percent"] is None else f", {sc['percent']:.0f}%"

@@ -90,6 +90,11 @@ public class TouchProfileTest {
 		Assertions.assertEquals(0.75, p.twoPhasePerNode().get(1).value(), EPS);
 		Assertions.assertTrue(p.json().contains("\"two_phase\": 0.750000"), p.json());
 		Assertions.assertTrue(p.json().contains("\"routed_write\": 0.750000"), p.json());
+		// per template: `all` (pi 3/4) alone writes accounts unrouted on both nodes, 2 each
+		Assertions.assertEquals(List.of("all", "one"), p.templates().stream().map(TouchProfile.Template::name).toList());
+		Assertions.assertEquals(0.75, p.templates().get(0).probability(), EPS);
+		Assertions.assertEquals(2.0, p.templates().get(0).profile().touches(TouchKind.UNROUTED_WRITE).perNode().get(0).value(), EPS);
+		Assertions.assertTrue(p.json().contains("\"templates\": ["), p.json());
 	}
 
 	private static void check(TouchProfile p, TouchKind kind, double n1, double n2, double statements) {
@@ -147,6 +152,23 @@ public class TouchProfileTest {
 					Assertions.assertEquals(statements, p.totalStatements() + p.repartitionStatements(), 1e-9, where);
 					Assertions.assertEquals(before.repartitions().stream().mapToDouble(r -> r.probability() * r.times()).sum(),
 							p.repartitionStatements(), 1e-9, where);
+					// the templates (amendment 19): one per template, each a transaction of it alone, so the mix is
+					// their probability-weighted sum
+					Assertions.assertEquals(w.transactions().size(), p.templates().size(), where);
+					for (TouchKind k : TouchKind.values()) {
+						double st = 0;
+						double[] on = new double[p.nodes().size()];
+						for (TouchProfile.Template tp : p.templates()) {
+							Assertions.assertTrue(tp.profile().templates().isEmpty(), where);
+							st += tp.probability() * tp.profile().statements(k);
+							for (int n = 0; n < on.length; n++)
+								on[n] += tp.probability() * tp.profile().touches(k).perNode().get(n).value();
+						}
+						Assertions.assertEquals(p.statements(k), st, 1e-9 * Math.max(1, st), where + " " + k + " statements");
+						for (int n = 0; n < on.length; n++)
+							Assertions.assertEquals(p.touches(k).perNode().get(n).value(), on[n], 1e-9 * Math.max(1, on[n]),
+									where + " " + k + " touches");
+					}
 				}
 			}
 		}

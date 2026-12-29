@@ -20,8 +20,11 @@ def plan_of(throughputs, reps=3, gap=None):
         for l, runs in (("C", c), ("A", a)):
             layouts[l] = {"gap": gap == (s, l), "measured": [
                 {"rep": i + 1, "clients": 33, "committedPerSecond": v, "uniform": True, "maxShareDeviation": 0.01,
-                 "driverCpuMean": 0.2, "workerPeak": 60, "saturatedNodes": ["worker2:5432"]}
-                for i, v in enumerate(runs)], "superseded": []}
+                 "driverCpuMean": 0.2, "workerPeak": 60, "saturatedNodes": ["worker2:5432"],
+                 "nodeCpu": {"worker1:5432": 0.5, "worker2:5432": 0.95, "worker3:5432": 0.6},
+                 "hotKeys": [{"tenant": "1", "statements": 9}]}
+                for i, v in enumerate(runs)], "superseded": [],
+                "probes": {"9": 1.0, "18": 2.0, "33": 2.5}, "plateau": 33 if l == "A" else 18, "overCapStep": None}
         done[str(s)] = {"s": s, "offset": 0, "layouts": layouts}
     return {"rtt": "0.5", "offset": 0, "reps": reps, "points": list(throughputs), "pointsDone": done}
 
@@ -50,6 +53,15 @@ def test_clear_crossing():
     assert rep["h3Provisional"]["verdict"] == "success"
     # predicted bottlenecks from the table: the saturated worker2 is flagged where it is not the predicted one
     assert isinstance(rep["diagnostics"]["flaggedVsP1"], list)
+    # amendment 20, point 3: A's plateau is its top step; a predicted bottleneck other than worker2 is unsaturated
+    for p in rep["points"]:
+        a, c = p["layouts"]["A"], p["layouts"]["C"]
+        assert a["plateauAtTop"] and not c["plateauAtTop"] and a["topStep"] == 33
+        for r in (a, c):
+            for k, v in r["bottleneckCpu"].items():
+                assert (k in r["bottleneckNotSaturated"]) == (not k.endswith("worker2")), (k, r)
+        assert a["hotKeys"][0]["tenant"] == "1"
+    assert "plateau at the top step (33): still rising" in analyze.text(rep)
 
 
 def test_undecided_and_missing():

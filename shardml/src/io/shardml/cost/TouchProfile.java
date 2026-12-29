@@ -22,10 +22,13 @@ import io.shardml.cost.SkewAndLoad.NodeValue;
  *  - twoPhase: the probability a transaction commits with 2PC (CostReport's distributed twoPhase, the same
  *    number); twoPhasePerNode: per node, the probability that it commits with 2PC AND the node is one of its
  *    participants (a node one of its writes touches; DistributedTransactions.participation), P1's
- *    P2PC * participants_n (Plan-phase4 amendment 1, 4). */
+ *    P2PC * participants_n (Plan-phase4 amendment 1, 4).
+ *  - templates: per transaction template, its probability and its own profile (the same quantities for a
+ *    transaction of that template alone; its own templates list is empty). The counts check's k, the most one
+ *    transaction can add to a count, is a maximum over these (Plan-phase4 amendment 19). */
 public record TouchProfile(String layout, String workload, long rankOffset, List<String> nodes, List<KindNodes> touches,
 		List<KindValue> statements, double repartitionStatements, List<KindNodes> entryStatements, double twoPhase,
-		List<NodeValue> twoPhasePerNode) {
+		List<NodeValue> twoPhasePerNode, List<Template> templates) {
 
 	public TouchProfile {
 		nodes = List.copyOf(nodes);
@@ -33,6 +36,11 @@ public record TouchProfile(String layout, String workload, long rankOffset, List
 		statements = List.copyOf(statements);
 		entryStatements = List.copyOf(entryStatements);
 		twoPhasePerNode = List.copyOf(twoPhasePerNode);
+		templates = List.copyOf(templates);
+	}
+
+	// one transaction template's share of the mix and its profile on its own
+	public record Template(String name, double probability, TouchProfile profile) {
 	}
 
 	public record KindNodes(TouchKind kind, List<NodeValue> perNode) {
@@ -132,6 +140,21 @@ public record TouchProfile(String layout, String workload, long rankOffset, List
 		for (NodeValue v : twoPhasePerNode)
 			out.field(v.node()).number(v.value());
 		out.close();
+		out.field("templates").openArray();
+		for (Template tp : templates) {
+			out.open();
+			out.field("name").string(tp.name());
+			out.field("probability").number(tp.probability());
+			out.field("touches");
+			kinds(out, tp.profile().touches());
+			out.field("statements").open();
+			for (KindValue v : tp.profile().statements())
+				out.field(v.kind().key()).number(v.value());
+			out.close();
+			out.field("two_phase").number(tp.profile().twoPhase());
+			out.close();
+		}
+		out.closeArray();
 		out.close();
 		return out.toString();
 	}

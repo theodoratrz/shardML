@@ -352,10 +352,9 @@ At each point it does the following:
    loads them with the loader. The loader's row check stops the session on any
    mismatch.
 3. Probes each layout at 9, 18, 33, 66 and 129 clients, 30 s + 60 s per probe,
-   and picks the plateau from them. Two caps limit the probes:
-   - amendment 11's client cap, which keeps A at 9 because it has a 32-shard
-     statement;
-   - amendment 13's 240-backend slot cap.
+   and picks the plateau from them. Banking has no client cap: both layouts
+   run the whole ladder, which stops only at the first step where a worker
+   passes 240 client backends.
 4. Runs C, A, A, C, C, A at the plateaus, 120 s + 300 s each.
 5. Runs one diagnostic run per layout with local execution off, to check the
    per-node counts.
@@ -371,7 +370,14 @@ python3 bench/validation/analyze.py bench-runs/validation/min-rtt0.5-<time> benc
 
 It reads the predicted ranking table committed with P4.0c, and writes
 `analysis.json`, `analysis.txt` and `figure.svg`. These hold the per-point
-intervals, the decided points, P0's and P1's scores, and s*_m.
+intervals, the decided points, P0's and P1's scores, and s*_m. Beside each
+point it lists each layout's plateau, its predicted bottleneck's CPU, the top
+hot keys, and two flags: a plateau at the top step (throughput still rising)
+and a predicted bottleneck that is not saturated.
+
+The count check's tolerance takes k, the most one transaction can add, from
+the touch profile's `templates` list (`driver touches --json`), which gives
+each template's own counts.
 
 A counts-only dry run on the local emulated cluster takes a few minutes. Its
 timings are not a result:
